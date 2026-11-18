@@ -1,14 +1,14 @@
 import Link from 'next/link';
-import { getLedger, getWeekSummaries } from '@/lib/financialsData';
+import { getAccounts, getLedger, getWeekSummaries } from '@/lib/financialsData';
 import {
-  ACCOUNT_COLORS,
+  ACCOUNT_TYPE_LABELS,
   accountSummaries,
   balanceHistory,
+  colorMap,
   mdy,
   pct,
   quickStats,
   salesTotals,
-  type LedgerAccount,
   type LedgerEntry,
 } from '@/lib/financials';
 import { money } from '@/lib/format';
@@ -32,10 +32,12 @@ export default async function FinancialsDashboard() {
   } catch (e) {
     ledgerError = e instanceof Error ? e.message : String(e);
   }
-  const weeks = await getWeekSummaries();
+  const [weeks, accountRows] = await Promise.all([getWeekSummaries(), getAccounts()]);
+  const colors = colorMap(accountRows);
+  const charted = accountRows.filter((a) => a.active || ledger.some((r) => r.account === a.name));
 
-  const accounts = accountSummaries(ledger);
-  const history = balanceHistory(ledger);
+  const accounts = accountSummaries(ledger, accountRows);
+  const history = balanceHistory(ledger, accountRows);
   const stats = quickStats(ledger);
   const sales = salesTotals(weeks);
   const lastEntry = accounts[accounts.length - 1].lastActivity;
@@ -85,10 +87,15 @@ export default async function FinancialsDashboard() {
                       {!total && (
                         <span
                           className="inline-block w-2.5 h-2.5 rounded-full mr-2 align-middle"
-                          style={{ background: ACCOUNT_COLORS[a.account as LedgerAccount] }}
+                          style={{ background: colors[a.account] }}
                         />
                       )}
                       {a.account}
+                      {a.type && (
+                        <span className="ml-2 text-[10px] uppercase tracking-wide text-slate">
+                          {ACCOUNT_TYPE_LABELS[a.type]}
+                        </span>
+                      )}
                     </td>
                     <td className="p-3 text-right">{money(a.balance)}</td>
                     <td className="p-3 text-right text-jdgreen">{money(a.moneyIn)}</td>
@@ -104,7 +111,7 @@ export default async function FinancialsDashboard() {
         <div className="grid md:grid-cols-2 gap-4 mt-4">
           <div className="card p-4">
             <div className="text-sm font-semibold mb-2">Account Balances</div>
-            <AccountBalancesChart data={history} />
+            <AccountBalancesChart data={history} accounts={charted} />
           </div>
           <div className="card p-4">
             <div className="text-sm font-semibold mb-2">Cash on Hand</div>

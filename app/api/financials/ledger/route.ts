@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseServer } from '@/lib/supabase';
-import { getLedger } from '@/lib/financialsData';
-import { LEDGER_ACCOUNTS, round2 } from '@/lib/financials';
+import { getAccounts, getLedger } from '@/lib/financialsData';
+import { round2 } from '@/lib/financials';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -10,12 +10,12 @@ type RowIn = { account?: string; reference?: string; amount?: number | string; e
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-function clean(r: RowIn) {
+function clean(r: RowIn, accountNames: string[]) {
   const account = String(r.account ?? '').trim();
   const reference = String(r.reference ?? '').trim();
   const amount = Number(String(r.amount ?? '').replace(/[$,\s]/g, ''));
   const entry_date = String(r.entry_date ?? '').trim();
-  if (!(LEDGER_ACCOUNTS as readonly string[]).includes(account))
+  if (!accountNames.includes(account))
     return { error: `Unknown account "${account}"` };
   if (!reference) return { error: 'Reference is required' };
   if (!Number.isFinite(amount) || amount === 0) return { error: 'Amount must be a non-zero number' };
@@ -43,9 +43,10 @@ export async function POST(req: NextRequest) {
   const input: RowIn[] = Array.isArray(body.rows) ? body.rows : [body];
   if (input.length === 0) return NextResponse.json({ error: 'No rows' }, { status: 400 });
 
+  const accountNames = (await getAccounts()).map((a) => a.name);
   const rows = [];
   for (let i = 0; i < input.length; i++) {
-    const c = clean(input[i]);
+    const c = clean(input[i], accountNames);
     if ('error' in c) {
       return NextResponse.json(
         { error: input.length > 1 ? `Row ${i + 1}: ${c.error}` : c.error },

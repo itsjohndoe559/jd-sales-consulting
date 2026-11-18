@@ -19,6 +19,8 @@ import {
   round2,
   summarizeWeek,
   type DayInput,
+  DEFAULT_ACCOUNTS,
+  type LedgerAccountRow,
   type LedgerEntry,
   type Week,
   type WeekSummary,
@@ -37,6 +39,27 @@ export async function getLedger(): Promise<LedgerEntry[]> {
       .range(from, to)
   );
   return rows.map((r) => ({ ...r, amount: Number(r.amount), position: Number(r.position) }));
+}
+
+/**
+ * All ledger accounts/cards in display order. Falls back to the original 4
+ * if supabase/financials-accounts.sql hasn't been run yet.
+ */
+export async function getAccounts(): Promise<LedgerAccountRow[]> {
+  const sb = supabaseServer();
+  const { data, error } = await sb
+    .from('ledger_accounts')
+    .select('id, name, type, color, sort, active')
+    .order('sort', { ascending: true })
+    .order('created_at', { ascending: true });
+  if (error || !data || data.length === 0) return DEFAULT_ACCOUNTS;
+  return data as LedgerAccountRow[];
+}
+
+/** True if `name` is a real account (active or archived). */
+export async function accountExists(name: string): Promise<boolean> {
+  const accounts = await getAccounts();
+  return accounts.some((a) => a.name === name);
 }
 
 /**

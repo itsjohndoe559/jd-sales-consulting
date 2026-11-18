@@ -4,19 +4,20 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { money, todayInBusinessTz } from '@/lib/format';
 import {
-  ACCOUNT_COLORS,
-  LEDGER_ACCOUNTS,
+  colorMap,
   mdy,
   withBalances,
   type LedgerAccount,
+  type LedgerAccountRow,
   type LedgerEntry,
 } from '@/lib/financials';
+import AccountManager from './AccountManager';
 
-function AccountChip({ account }: { account: LedgerAccount }) {
+function AccountChip({ account, color }: { account: LedgerAccount; color: string }) {
   return (
     <span
       className="inline-block px-2.5 py-0.5 rounded-full text-xs font-medium text-ink whitespace-nowrap"
-      style={{ background: ACCOUNT_COLORS[account] }}
+      style={{ background: color }}
     >
       {account}
     </span>
@@ -37,16 +38,27 @@ const inputCls = 'bg-paper border border-line rounded px-2 py-1.5 text-sm';
 
 export default function LedgerClient({
   entries,
+  accounts,
   loadError,
 }: {
   entries: LedgerEntry[];
+  accounts: LedgerAccountRow[];
   loadError: string;
 }) {
   const router = useRouter();
   const rows = useMemo(() => withBalances(entries), [entries]);
+  const colors = useMemo(() => colorMap(accounts), [accounts]);
+  const activeNames = accounts.filter((a) => a.active).map((a) => a.name);
+  const allNames = accounts.map((a) => a.name);
+  // Filter chips: active accounts plus archived ones that still have rows.
+  const chipNames = accounts
+    .filter((a) => a.active || entries.some((e) => e.account === a.name))
+    .map((a) => a.name);
+  const colorOf = (name: string) => colors[name] ?? '#8A93A0';
 
   // Add form
-  const [account, setAccount] = useState<LedgerAccount>('Tucoemas Checking');
+  const [account, setAccount] = useState<LedgerAccount>(activeNames[0] ?? '');
+  const [showAccounts, setShowAccounts] = useState(false);
   const [reference, setReference] = useState('');
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(todayInBusinessTz());
@@ -106,14 +118,14 @@ export default function LedgerClient({
     return pasted
       .split('\n')
       .map((l) => l.split('\t'))
-      .filter((c) => c.length >= 4 && (LEDGER_ACCOUNTS as readonly string[]).includes(c[0].trim()))
+      .filter((c) => c.length >= 4 && allNames.includes(c[0].trim()))
       .map((c) => ({
         account: c[0].trim(),
         reference: c[1].trim(),
         amount: c[2].trim(),
         entry_date: toIsoDate(c[3]),
       }));
-  }, [pasted]);
+  }, [pasted, allNames.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function runImport() {
     if (await call('/api/financials/ledger', 'POST', { rows: parsedImport })) {
@@ -134,9 +146,14 @@ export default function LedgerClient({
           <h1 className="text-2xl font-bold">Ledger</h1>
           <div className="text-sm text-slate">{entries.length} entries</div>
         </div>
-        <button onClick={() => setShowImport((s) => !s)} className="text-xs text-slate hover:text-white underline">
-          {showImport ? 'Close import' : 'Import from sheet'}
-        </button>
+        <div className="flex gap-4">
+          <button onClick={() => setShowAccounts((s) => !s)} className="text-xs text-slate hover:text-white underline">
+            {showAccounts ? 'Close accounts' : 'Manage accounts'}
+          </button>
+          <button onClick={() => setShowImport((s) => !s)} className="text-xs text-slate hover:text-white underline">
+            {showImport ? 'Close import' : 'Import from sheet'}
+          </button>
+        </div>
       </div>
 
       {loadError && (
@@ -145,6 +162,8 @@ export default function LedgerClient({
           <code className="text-jdred">supabase/financials.sql</code> in the Supabase SQL Editor.
         </div>
       )}
+
+      {showAccounts && <AccountManager accounts={accounts} entries={entries} />}
 
       {showImport && (
         <div className="card p-4 space-y-3">
@@ -178,9 +197,9 @@ export default function LedgerClient({
             value={account}
             onChange={(e) => setAccount(e.target.value as LedgerAccount)}
             className={`${inputCls} col-span-2 md:col-span-1`}
-            style={{ borderColor: ACCOUNT_COLORS[account] }}
+            style={{ borderColor: colorOf(account) }}
           >
-            {LEDGER_ACCOUNTS.map((a) => (
+            {activeNames.map((a) => (
               <option key={a} value={a}>{a}</option>
             ))}
           </select>
@@ -211,7 +230,7 @@ export default function LedgerClient({
 
       {/* Controls */}
       <div className="flex flex-wrap gap-2 items-center">
-        {(['All', ...LEDGER_ACCOUNTS] as const).map((a) => (
+        {['All', ...chipNames].map((a) => (
           <button
             key={a}
             onClick={() => setFilter(a)}
@@ -220,7 +239,7 @@ export default function LedgerClient({
             }`}
             style={
               filter === a
-                ? { background: a === 'All' ? '#EDEEF0' : ACCOUNT_COLORS[a], borderColor: 'transparent' }
+                ? { background: a === 'All' ? '#EDEEF0' : colorOf(a), borderColor: 'transparent' }
                 : undefined
             }
           >
@@ -257,7 +276,7 @@ export default function LedgerClient({
                 <tr key={r.id} className="border-b border-line bg-white/5">
                   <td className="p-2">
                     <select value={edit.account} onChange={(e) => setEdit({ ...edit, account: e.target.value })} className={inputCls}>
-                      {LEDGER_ACCOUNTS.map((a) => (
+                      {allNames.map((a) => (
                         <option key={a} value={a}>{a}</option>
                       ))}
                     </select>
@@ -279,7 +298,7 @@ export default function LedgerClient({
                 </tr>
               ) : (
                 <tr key={r.id} className="border-b border-line last:border-0 hover:bg-white/5 group">
-                  <td className="p-3"><AccountChip account={r.account} /></td>
+                  <td className="p-3"><AccountChip account={r.account} color={colorOf(r.account)} /></td>
                   <td className={`p-3 ${r.reference.trim().startsWith('?') ? 'text-jdred font-medium' : ''}`}>{r.reference}</td>
                   <td className={`p-3 text-right ${r.amount < 0 ? 'text-jdred' : 'text-jdgreen'}`}>{money(r.amount)}</td>
                   <td className="p-3 text-right">{mdy(r.entry_date)}</td>

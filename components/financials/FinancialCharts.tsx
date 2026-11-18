@@ -18,7 +18,7 @@ import {
   CartesianGrid,
 } from 'recharts';
 import { money } from '@/lib/format';
-import { ACCOUNT_COLORS, LEDGER_ACCOUNTS } from '@/lib/financials';
+import type { LedgerAccountRow } from '@/lib/financials';
 
 const tooltip = {
   formatter: (v: number) => money(v),
@@ -37,7 +37,13 @@ const legend = { wrapperStyle: { fontSize: 11, color: '#8A93A0' } };
 
 type Point = Record<string, number | string>;
 
-export function AccountBalancesChart({ data }: { data: Point[] }) {
+export function AccountBalancesChart({
+  data,
+  accounts,
+}: {
+  data: Point[];
+  accounts: LedgerAccountRow[];
+}) {
   return (
     <ResponsiveContainer width="100%" height={260}>
       <LineChart data={data}>
@@ -46,12 +52,12 @@ export function AccountBalancesChart({ data }: { data: Point[] }) {
         <YAxis {...axis} tickFormatter={yMoney} width={70} />
         <Tooltip {...tooltip} />
         <Legend {...legend} />
-        {LEDGER_ACCOUNTS.map((a) => (
+        {accounts.map((a) => (
           <Line
-            key={a}
+            key={a.id}
             type="stepAfter"
-            dataKey={a}
-            stroke={ACCOUNT_COLORS[a]}
+            dataKey={a.name}
+            stroke={a.color}
             strokeWidth={2}
             dot={false}
           />

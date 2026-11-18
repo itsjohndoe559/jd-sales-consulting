@@ -4,21 +4,41 @@
 
 import { addDaysToDateStr } from './format';
 
-export const LEDGER_ACCOUNTS = [
-  'Tucoemas Checking',
-  'Tucoemas Savings',
-  'BoFA Checking',
-  'Chase Checking',
-] as const;
-export type LedgerAccount = (typeof LEDGER_ACCOUNTS)[number];
+export const ACCOUNT_TYPES = ['checking', 'savings', 'credit', 'debit'] as const;
+export type AccountType = (typeof ACCOUNT_TYPES)[number];
 
-// Same colors as the account chips on the sheet's Ledger tab.
-export const ACCOUNT_COLORS: Record<LedgerAccount, string> = {
-  'Tucoemas Checking': '#F28C28',
-  'Tucoemas Savings': '#F6C08A',
-  'BoFA Checking': '#E8828B',
-  'Chase Checking': '#6FA8DC',
+export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
+  checking: 'Checking',
+  savings: 'Savings',
+  credit: 'Credit Card',
+  debit: 'Debit Card',
 };
+
+/** A bank account or card the ledger can post to (ledger_accounts table). */
+export type LedgerAccountRow = {
+  id: string;
+  name: string;
+  type: AccountType;
+  color: string;
+  sort: number;
+  active: boolean;
+};
+
+// Account names are free text now (any row in ledger_accounts).
+export type LedgerAccount = string;
+
+// Used only if the ledger_accounts table hasn't been created yet, so the
+// pages keep working exactly like before until the SQL is run.
+export const DEFAULT_ACCOUNTS: LedgerAccountRow[] = [
+  { id: 'default-1', name: 'Tucoemas Checking', type: 'checking', color: '#F28C28', sort: 1, active: true },
+  { id: 'default-2', name: 'Tucoemas Savings', type: 'savings', color: '#F6C08A', sort: 2, active: true },
+  { id: 'default-3', name: 'BoFA Checking', type: 'checking', color: '#E8828B', sort: 3, active: true },
+  { id: 'default-4', name: 'Chase Checking', type: 'checking', color: '#6FA8DC', sort: 4, active: true },
+];
+
+export function colorMap(accounts: LedgerAccountRow[]): Record<string, string> {
+  return Object.fromEntries(accounts.map((a) => [a.name, a.color]));
+}
 
 export type LedgerEntry = {
   id: string;
@@ -52,6 +72,7 @@ export function withBalances(rows: LedgerEntry[]) {
 
 export type AccountSummary = {
   account: LedgerAccount | 'TOTAL';
+  type: AccountType | null;
   balance: number;
   moneyIn: number;
   moneyOut: number;
@@ -59,12 +80,22 @@ export type AccountSummary = {
   lastActivity: string | null;
 };
 
-export function accountSummaries(rows: LedgerEntry[]): AccountSummary[] {
-  const out: AccountSummary[] = LEDGER_ACCOUNTS.map((account) => {
+/**
+ * One row per account (in the accounts' order) plus TOTAL. Credit card
+ * balances are negative when money is owed, so TOTAL is cash minus card debt.
+ * Archived accounts still show if they have ledger rows.
+ */
+export function accountSummaries(
+  rows: LedgerEntry[],
+  accounts: LedgerAccountRow[]
+): AccountSummary[] {
+  const shown = accounts.filter((a) => a.active || rows.some((r) => r.account === a.name));
+  const out: AccountSummary[] = shown.map(({ name: account, type }) => {
     const mine = rows.filter((r) => r.account === account);
     const amounts = mine.map((r) => Number(r.amount));
     return {
       account,
+      type,
       balance: round2(amounts.reduce((s, n) => s + n, 0)),
       moneyIn: round2(amounts.filter((n) => n > 0).reduce((s, n) => s + n, 0)),
       moneyOut: round2(Math.abs(amounts.filter((n) => n < 0).reduce((s, n) => s + n, 0))),
@@ -77,6 +108,7 @@ export function accountSummaries(rows: LedgerEntry[]): AccountSummary[] {
   });
   out.push({
     account: 'TOTAL',
+    type: null,
     balance: round2(out.reduce((s, a) => s + a.balance, 0)),
     moneyIn: round2(out.reduce((s, a) => s + a.moneyIn, 0)),
     moneyOut: round2(out.reduce((s, a) => s + a.moneyOut, 0)),
@@ -89,8 +121,11 @@ export function accountSummaries(rows: LedgerEntry[]): AccountSummary[] {
   return out;
 }
 
-/** End-of-day balance per account + total, for every date that has ledger activity. */
-export function balanceHistory(rows: LedgerEntry[]) {
+/**
+ * End-of-day balance per account, for every date with ledger activity.
+ * `total` is cash on hand: every account except credit cards.
+ */
+export function balanceHistory(rows: LedgerEntry[], accounts: LedgerAccountRow[]) {
   const running: Record<string, number> = {};
   const byDate = new Map<string, Record<string, number>>();
   for (const r of sortLedger(rows)) {
@@ -100,9 +135,9 @@ export function balanceHistory(rows: LedgerEntry[]) {
   return Array.from(byDate.entries()).map(([date, bal]) => {
     const point: Record<string, number | string> = { date, label: mdShort(date) };
     let total = 0;
-    for (const a of LEDGER_ACCOUNTS) {
-      point[a] = bal[a] ?? 0;
-      total += bal[a] ?? 0;
+    for (const a of accounts) {
+      point[a.name] = bal[a.name] ?? 0;
+      if (a.type !== 'credit') total += bal[a.name] ?? 0;
     }
     point.total = round2(total);
     return point;

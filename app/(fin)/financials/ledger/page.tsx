@@ -1,4 +1,4 @@
-import { getLedger } from '@/lib/financialsData';
+import { getAccounts, getLedger } from '@/lib/financialsData';
 import LedgerClient from '@/components/financials/LedgerClient';
 import type { LedgerEntry } from '@/lib/financials';
 
@@ -14,5 +14,6 @@ export default async function LedgerPage() {
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);
   }
-  return <LedgerClient entries={entries} loadError={error} />;
+  const accounts = await getAccounts();
+  return <LedgerClient entries={entries} accounts={accounts} loadError={error} />;
 }

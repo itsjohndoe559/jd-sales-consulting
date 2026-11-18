@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseServer } from '@/lib/supabase';
-import { LEDGER_ACCOUNTS, round2 } from '@/lib/financials';
+import { accountExists } from '@/lib/financialsData';
+import { round2 } from '@/lib/financials';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -45,7 +46,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
   const update: Record<string, unknown> = {};
   if (body.account !== undefined) {
-    if (!(LEDGER_ACCOUNTS as readonly string[]).includes(body.account))
+    if (!(await accountExists(String(body.account))))
       return NextResponse.json({ error: 'Unknown account' }, { status: 400 });
     update.account = body.account;
   }
