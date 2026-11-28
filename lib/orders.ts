@@ -176,3 +176,24 @@ export function formatPhone(digits: string) {
   if (d.length !== 10) return digits;
   return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
 }
+
+/**
+ * The "Phone / Instagram / Snap" box. Anything that looks like a phone
+ * number must be a full 10-digit number and is stored as digits only;
+ * anything else is kept as typed (an Instagram / Snap handle). Stored in
+ * orders.phone either way. Returns null when it isn't usable yet.
+ */
+export function normalizeContact(raw: string): string | null {
+  const v = raw.trim().replace(/\s+/g, ' ').slice(0, 60);
+  if (!v) return null;
+  if (/^[\d\s()+.\-]+$/.test(v)) {
+    let d = v.replace(/\D/g, '');
+    if (d.length === 11 && d.startsWith('1')) d = d.slice(1);
+    return d.length === 10 ? d : null;
+  }
+  return v.length >= 2 ? v : null;
+}
+
+export function isPhoneContact(v: string) {
+  return /^\d{10}$/.test(v);
+}

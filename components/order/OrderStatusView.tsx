@@ -93,7 +93,11 @@ export default function OrderStatusView({ token }: { token: string }) {
       <div>
         <div className="text-xs text-slate tracking-wide">ORDER #{order.order_number}</div>
         <h1 className="text-2xl font-bold mt-1">
-          {cancelled ? 'Order Cancelled' : order.status === 'delivered' ? 'Delivered' : 'Thanks For Your Order!'}
+          {cancelled
+            ? 'Order Cancelled'
+            : order.customer_name.trim()
+            ? `Thanks, ${order.customer_name.trim().split(' ')[0]}!`
+            : 'Thanks For Your Order!'}
         </h1>
         <p className="text-slate mt-1">
           {cancelled

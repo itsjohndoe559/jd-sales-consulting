@@ -3,7 +3,7 @@
 // fallback (Gmail threads same-subject emails, see CONTEXT.md item 11).
 
 import { money, dateTime } from './format';
-import { formatPhone, type OrderItem } from './orders';
+import { formatPhone, isPhoneContact, type OrderItem } from './orders';
 
 export type OrderEmailData = {
   orderNumber: number;
@@ -44,7 +44,8 @@ export function buildOrderEmail(o: OrderEmailData) {
   const cityLine = `${o.city}, CA${o.zip ? ` ${o.zip}` : ''}`;
   const fullAddress = `${o.address}, ${cityLine}`;
   const mapsUrl = `https://maps.google.com/?q=${encodeURIComponent(fullAddress)}`;
-  const phonePretty = formatPhone(o.phone);
+  const isPhone = isPhoneContact(o.phone);
+  const phonePretty = isPhone ? formatPhone(o.phone) : `IG / Snap: ${o.phone}`;
   const units = o.items.reduce((s, i) => s + i.qty, 0);
   const payColor = PAY_COLORS[o.paymentMethod] ?? '#14171A';
 
@@ -111,7 +112,11 @@ export function buildOrderEmail(o: OrderEmailData) {
               o.address
             )}<br>${esc(cityLine)}</a>
             <div style="margin-top:12px;">
-              <a href="tel:${o.phone}" style="display:inline-block;background:#1FAE74;color:#FFFFFF;font-size:13px;font-weight:700;text-decoration:none;padding:8px 14px;border-radius:8px;">Call ${phonePretty}</a>
+              ${
+                isPhone
+                  ? `<a href="tel:${o.phone}" style="display:inline-block;background:#1FAE74;color:#FFFFFF;font-size:13px;font-weight:700;text-decoration:none;padding:8px 14px;border-radius:8px;">Call ${phonePretty}</a>`
+                  : `<span style="display:inline-block;background:#1FAE74;color:#FFFFFF;font-size:13px;font-weight:700;padding:8px 14px;border-radius:8px;">${esc(phonePretty)}</span>`
+              }
               <a href="${mapsUrl}" style="display:inline-block;background:#FFFFFF;border:1px solid #D9DCE0;color:#14171A;font-size:13px;font-weight:700;text-decoration:none;padding:7px 14px;border-radius:8px;margin-left:6px;">Directions</a>
             </div>
             ${

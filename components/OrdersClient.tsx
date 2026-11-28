@@ -7,6 +7,7 @@ import {
   OPEN_STATUSES,
   STATUS_LABELS,
   formatPhone,
+  isPhoneContact,
   type Order,
   type OrderAction,
   type OrderStatus,
@@ -161,9 +162,13 @@ export default function OrdersClient({ orders }: { orders: Order[] }) {
               <div className="grid sm:grid-cols-2 gap-4 mt-4 text-sm">
                 <div>
                   {o.customer_name && <div className="font-medium">{o.customer_name}</div>}
-                  <a href={`tel:${o.phone}`} className="block text-jdgreen">
-                    {formatPhone(o.phone)}
-                  </a>
+                  {isPhoneContact(o.phone) ? (
+                    <a href={`tel:${o.phone}`} className="block text-jdgreen">
+                      {formatPhone(o.phone)}
+                    </a>
+                  ) : (
+                    <div className="text-jdgreen">IG / Snap: {o.phone}</div>
+                  )}
                   <a
                     href={`https://maps.google.com/?q=${encodeURIComponent(address)}`}
                     target="_blank"

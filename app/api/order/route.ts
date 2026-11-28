@@ -13,6 +13,7 @@ import {
   DELIVERY_CITIES,
   MAX_QTY_PER_ITEM,
   paymentOption,
+  normalizeContact,
   quoteOrder,
   type OrderItem,
 } from '@/lib/orders';
@@ -42,15 +43,15 @@ export async function POST(req: NextRequest) {
   if (clean(body.website, 200)) return bad('Invalid Request.');
 
   const customer_name = clean(body.name, 80); // optional - the form no longer asks
-  let phone = typeof body.phone === 'string' ? body.phone.replace(/\D/g, '') : '';
-  if (phone.length === 11 && phone.startsWith('1')) phone = phone.slice(1);
+  // "Phone / Instagram / Snap" - a 10-digit phone, or a handle as typed.
+  const phone = normalizeContact(typeof body.phone === 'string' ? body.phone : '') ?? '';
   const address_line = clean(body.address, 200);
   const city = clean(body.city, 60);
   const zip = clean(body.zip, 10);
   const notes = clean(body.notes, 500) || null;
   const method = clean(body.payment_method, 20);
 
-  if (phone.length !== 10) return bad('Please Enter A 10-Digit Phone Number.');
+  if (!phone) return bad('Please Enter A 10-Digit Phone Number Or Your Instagram / Snap.');
   if (address_line.length < 4) return bad('Please Enter Your Street Address.');
   if (!DELIVERY_CITIES.includes(city)) return bad("Sorry, We Don't Deliver To That City.");
   if (zip && !/^\d{5}$/.test(zip)) return bad('Please Enter A 5-Digit ZIP Code.'); // optional now

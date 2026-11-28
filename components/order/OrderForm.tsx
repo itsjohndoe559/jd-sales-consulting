@@ -11,6 +11,7 @@ import {
   ORDER_PAYMENT_OPTIONS,
   CATEGORY_SLOTS,
   DEFAULT_CATEGORY_NAMES,
+  normalizeContact,
   quoteOrder,
   type OrderPaymentMethod,
 } from '@/lib/orders';
@@ -152,7 +153,7 @@ export default function OrderForm() {
   if (!d.name.trim()) missing.push('Name');
   if (!d.city) missing.push('City');
   if (d.street.trim().length < 4) missing.push('Address');
-  if (d.phone.replace(/\D/g, '').length < 10) missing.push('Phone');
+  if (!normalizeContact(d.phone)) missing.push('Phone / IG / Snap');
   const addressDone = missing.length === 0;
   const canSubmit = unitCount > 0 && addressDone && !!method && !submitting;
 
@@ -404,13 +405,15 @@ export default function OrderForm() {
                   className={inputCls}
                 />
               </Field>
-              <Field label="Phone">
+              <Field label="Phone / Instagram / Snap">
                 <input
                   value={d.phone}
                   onChange={(e) => set('phone', e.target.value)}
-                  type="tel"
-                  inputMode="tel"
                   autoComplete="tel"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  placeholder="(559) 555-1234 Or @Username"
                   className={inputCls}
                 />
               </Field>
