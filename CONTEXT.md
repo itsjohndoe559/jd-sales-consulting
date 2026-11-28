@@ -117,4 +117,17 @@
 
 ---
 
+## 7. Delivery orders (added 11/28/26)
+
+- **Public `/order` page** (no login): customer picks items, enters name/phone/address, picks their city (delivery fee by zone), picks payment, sees the live total, places the order. Then lands on `/order/<token>`, a status screen that polls every 10s and updates as Johnny moves the order along.
+- **Dashboard `/orders` page** (behind login): queue of open orders, oldest first, auto-refreshes every 20s. Buttons: Accept -> I'm on the way -> Delivered + paid, or Cancel. Tap-to-call phone, Google Maps address link, "Copy customer link". New orders email `ORDER_NOTIFY_EMAILS` (falls back to `REPORT_EMAIL_RECIPIENTS`) via Resend.
+- **Table:** `orders` - run `supabase/orders.sql` once in the Supabase SQL Editor.
+- **Config lives in `lib/orders.ts`:** delivery zones (Visalia free; $5 / $10 / $20 tiers; unlisted city = no delivery), payment options ($1 fee for Cash App, PayPal, Card), statuses and allowed transitions.
+- **Public surface rules:** middleware exempts only `/order`, `/order/...`, `/api/order`, `/api/order/...` - matched exactly so `/orders` and `/api/orders` stay private. The server recomputes every price/fee/total from the products table. The public menu never exposes cost or real stock counts (availability is capped at 10). Honeypot field + per-phone and global rate limits.
+- **Stock:** available = on hand minus units in open (new/accepted/on the way) orders, so two customers can't both buy the last one.
+- **Accounting:** an order is not a sale until Delivered. Delivering calls `recordSale()` (`lib/sales.ts`, now shared with Add Sale) - transaction + inventory deduction + paid invoice. Card maps to `Square` in transactions. The transaction total stays product-only (every revenue view assumes total = sum of items); delivery + payment fees go on the invoice as `shipping`, so they don't show up in P&L/Reports/Financials revenue.
+- **Not yet built:** Square invoice integration (Phase 2) - generate/send a Square invoice on "Accept" or "On the way", mark paid via Square webhook. Customer text-message updates.
+
+---
+
 *Generated at the end of the original build-out conversation, covering everything from initial build through the SKU-search-priority fix (commit `26603c5`). Read this in full before making further changes to the live dashboard.*

@@ -8,7 +8,19 @@ export async function middleware(req: NextRequest) {
   // /api/reports/auto-generate is also exempted - it's called by an external
   // cron service with no session, and authenticates itself via a shared
   // secret instead (see that route's isAuthorized check).
+  //
+  // The customer ordering pages are public too: /order, /order/<token>,
+  // and /api/order/... Matched exactly (=== or with a trailing slash) on
+  // purpose - a bare startsWith('/order') would also unlock the private
+  // /orders dashboard page and /api/orders admin routes.
+  const isPublicOrderPath =
+    pathname === '/order' ||
+    pathname.startsWith('/order/') ||
+    pathname === '/api/order' ||
+    pathname.startsWith('/api/order/');
+
   if (
+    isPublicOrderPath ||
     pathname.startsWith('/login') ||
     pathname.startsWith('/api/login') ||
     pathname.startsWith('/api/reports/auto-generate') ||
