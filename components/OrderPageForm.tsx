@@ -32,6 +32,8 @@ export default function OrderPageForm({
   tag,
   imageUrl,
   deal,
+  oldPrice,
+  showOnOrder,
   onDone,
 }: {
   sku: string;
@@ -39,11 +41,15 @@ export default function OrderPageForm({
   tag: string | null | undefined;
   imageUrl: string | null | undefined;
   deal: boolean | null | undefined;
+  oldPrice: number | null | undefined;
+  showOnOrder: boolean | null | undefined;
   onDone: () => void;
 }) {
   const [tagValue, setTagValue] = useState(tag ?? '');
   const [image, setImage] = useState(imageUrl ?? null);
   const [isDeal, setIsDeal] = useState(!!deal);
+  const [oldPriceValue, setOldPriceValue] = useState(oldPrice != null ? String(oldPrice) : '');
+  const [shown, setShown] = useState(showOnOrder !== false);
   const [busy, setBusy] = useState<'' | 'tag' | 'photo'>('');
   const [err, setErr] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
@@ -54,12 +60,18 @@ export default function OrderPageForm({
     const res = await fetch('/api/products', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sku, tag: tagValue.trim() || null, deal: isDeal }),
+      body: JSON.stringify({
+        sku,
+        tag: tagValue.trim() || null,
+        deal: isDeal,
+        old_price: oldPriceValue.trim() === '' ? null : Number(oldPriceValue),
+        show_on_order: shown,
+      }),
     });
     setBusy('');
     if (!res.ok) {
       const d = await res.json().catch(() => ({}));
-      setErr(d.error ?? 'Could Not Save Tag.');
+      setErr(d.error ?? 'Could Not Save.');
       return;
     }
     onDone();
@@ -130,6 +142,10 @@ export default function OrderPageForm({
         )}
       </div>
       <div className="flex-1 min-w-[180px]">
+        <label className="flex items-center gap-2 mb-3 text-sm cursor-pointer">
+          <input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} />
+          Show On /order
+        </label>
         <div className="text-xs text-slate mb-1">Order Page Tag</div>
         <input
           value={tagValue}
@@ -141,6 +157,19 @@ export default function OrderPageForm({
           <input type="checkbox" checked={isDeal} onChange={(e) => setIsDeal(e.target.checked)} />
           Show Under Deals
         </label>
+        {isDeal && (
+          <div className="mt-2">
+            <div className="text-xs text-slate mb-1">Old Price (Shown Crossed Out)</div>
+            <input
+              type="number"
+              inputMode="decimal"
+              value={oldPriceValue}
+              onChange={(e) => setOldPriceValue(e.target.value)}
+              placeholder="e.g. 40"
+              className="w-28 border border-line rounded px-2 py-1 tabular"
+            />
+          </div>
+        )}
         <div className="flex gap-2 mt-2">
           <button
             onClick={saveTag}

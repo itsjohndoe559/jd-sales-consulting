@@ -14,12 +14,18 @@ export async function GET() {
   try {
     const [products, available] = await Promise.all([getProducts(), getAvailable()]);
     const menu = products
+      .filter((p) => p.show_on_order !== false)
       .map((p) => ({
         sku: p.sku,
         tag: p.tag?.trim() || p.name,
         image: p.image_url || null,
         price: Number(p.price),
         deal: !!p.deal,
+        // Only a real markdown gets a struck-through "was" price.
+        oldPrice:
+          p.deal && p.old_price != null && Number(p.old_price) > Number(p.price)
+            ? Number(p.old_price)
+            : null,
         available: Math.max(0, Math.min(MAX_QTY_PER_ITEM, available[p.sku] ?? 0)),
       }))
       // In stock first (A-Z), sold out at the end (A-Z).

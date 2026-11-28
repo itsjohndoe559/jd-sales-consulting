@@ -98,3 +98,15 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     );
   }
 }
+
+// Permanently delete an order record. Only the order goes - if it was
+// already delivered, its sale/inventory/invoice stay put (void the sale in
+// Transactions if that should go too). Deleting an open order frees the
+// stock it was holding.
+export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {
+  const sb = supabaseServer();
+  const { data, error } = await sb.from('orders').delete().eq('id', params.id).select('id');
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (!data || data.length === 0) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+  return NextResponse.json({ ok: true });
+}

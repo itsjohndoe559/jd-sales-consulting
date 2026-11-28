@@ -66,13 +66,15 @@ export async function POST(req: NextRequest) {
 // would silently stop matching the renamed product.
 export async function PATCH(req: NextRequest) {
   const body = await req.json();
-  const { sku, price, cost, newSku, newName, tag, image_url, deal } = body as {
+  const { sku, price, cost, newSku, newName, tag, image_url, deal, old_price, show_on_order } = body as {
     sku: string;
     price?: number;
     cost?: number | null;
     tag?: string | null;
     image_url?: string | null;
     deal?: boolean;
+    old_price?: number | null;
+    show_on_order?: boolean;
     newSku?: string;
     newName?: string;
   };
@@ -130,6 +132,11 @@ export async function PATCH(req: NextRequest) {
   if (tag !== undefined) priceCostUpdate.tag = tag?.trim() || null;
   if (image_url !== undefined) priceCostUpdate.image_url = image_url || null;
   if (deal !== undefined) priceCostUpdate.deal = !!deal;
+  if (old_price !== undefined) {
+    const n = old_price === null ? null : Number(old_price);
+    priceCostUpdate.old_price = n !== null && Number.isFinite(n) && n > 0 ? n : null;
+  }
+  if (show_on_order !== undefined) priceCostUpdate.show_on_order = !!show_on_order;
 
   // An empty update payload (e.g. a rename-only request that never touched
   // price/cost) makes PostgREST's UPDATE match nothing to actually set,

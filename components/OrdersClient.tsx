@@ -79,6 +79,22 @@ export default function OrdersClient({ orders }: { orders: Order[] }) {
     router.refresh();
   }
 
+  async function remove(order: Order) {
+    const msg =
+      order.status === 'delivered'
+        ? `Delete order #${order.order_number}?\n\nThis only removes the order. The sale stays in Transactions - void it there if it should go too.`
+        : `Delete order #${order.order_number}? This can't be undone.`;
+    if (!window.confirm(msg)) return;
+    setBusy(order.id);
+    const res = await fetch(`/api/orders/${order.id}`, { method: 'DELETE' });
+    setBusy(null);
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      alert(d.error ?? 'Could Not Delete Order.');
+    }
+    router.refresh();
+  }
+
   async function copyLink(order: Order) {
     const url = `${window.location.origin}/order/${order.public_token}`;
     try {
@@ -215,6 +231,13 @@ export default function OrdersClient({ orders }: { orders: Order[] }) {
                   className="text-slate rounded-full px-3 py-2 text-sm hover:text-white ml-auto"
                 >
                   {copied === o.id ? 'Copied!' : 'Copy Customer Link'}
+                </button>
+                <button
+                  onClick={() => remove(o)}
+                  disabled={busy === o.id}
+                  className="text-slate rounded-full px-3 py-2 text-sm hover:text-jdred"
+                >
+                  Delete
                 </button>
               </div>
             </div>

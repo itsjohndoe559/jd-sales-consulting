@@ -202,6 +202,7 @@ export default function InventoryTable({ rows }: { rows: Row[] }) {
                   <div className="text-xs text-slate">
                     {p.sku}
                     {p.tag ? ` · ${p.tag}` : ''}
+                    {p.show_on_order === false && <span className="text-jdred"> · Hidden</span>}
                   </div>
                 </div>
               </div>
@@ -286,6 +287,8 @@ export default function InventoryTable({ rows }: { rows: Row[] }) {
                 tag={p.tag}
                 imageUrl={p.image_url}
                 deal={p.deal}
+                oldPrice={p.old_price}
+                showOnOrder={p.show_on_order}
                 onDone={() => {
                   setEditingOrderSku(null);
                   router.refresh();
@@ -324,7 +327,9 @@ export default function InventoryTable({ rows }: { rows: Row[] }) {
                   </div>
                 </td>
                 <td className="py-2 text-slate">{p.sku}</td>
-                <td className="py-2 text-slate">{p.tag || '—'}</td>
+                <td className="py-2 text-slate">
+                  {p.show_on_order === false ? <span className="text-jdred">Hidden</span> : p.tag || '—'}
+                </td>
                 <td className="py-2">
                   <input
                     key={`cost-${p.sku}-${p.cost}`}
@@ -422,6 +427,8 @@ export default function InventoryTable({ rows }: { rows: Row[] }) {
                       tag={p.tag}
                       imageUrl={p.image_url}
                 deal={p.deal}
+                oldPrice={p.old_price}
+                showOnOrder={p.show_on_order}
                       onDone={() => {
                         setEditingOrderSku(null);
                         router.refresh();

@@ -10,6 +10,10 @@ export type Product = {
   image_url?: string | null;
   /** Shows under the Deals filter on /order. */
   deal?: boolean | null;
+  /** Shown with a strike-through next to the price when deal is on. */
+  old_price?: number | null;
+  /** false hides the item from /order entirely. */
+  show_on_order?: boolean | null;
   created_at: string;
 };
 

@@ -24,6 +24,7 @@ type MenuItem = {
   image: string | null;
   price: number;
   deal: boolean;
+  oldPrice: number | null;
   available: number;
 };
 type Step = 'items' | 'delivery' | 'payment';
@@ -304,7 +305,16 @@ export default function OrderForm() {
                         <div className={`font-semibold text-sm leading-snug ${soldOut ? 'text-slate' : ''}`}>
                           {m.tag}
                         </div>
-                        <div className="text-sm text-slate tabular mt-0.5">{money(m.price)}</div>
+                        <div className="text-sm tabular mt-0.5 flex items-baseline gap-1.5">
+                          <span className={m.oldPrice && !soldOut ? 'text-jdred font-semibold' : 'text-slate'}>
+                            {money(m.price)}
+                          </span>
+                          {m.oldPrice && (
+                            <s className="text-xs text-slate" aria-label={`Was ${money(m.oldPrice)}`}>
+                              {money(m.oldPrice)}
+                            </s>
+                          )}
+                        </div>
                       </div>
                       {soldOut ? (
                         <div className="h-11 rounded-full bg-paper flex items-center justify-center text-xs tracking-widest text-slate">

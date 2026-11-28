@@ -95,7 +95,9 @@ export async function POST(req: NextRequest) {
   const items: OrderItem[] = [];
   for (const [sku, qty] of Array.from(qtyBySku)) {
     const p = bySku.get(sku);
-    if (!p) return bad('One Of The Items In Your Cart Is No Longer Available. Please Refresh.');
+    if (!p || p.show_on_order === false) {
+      return bad('One Of The Items In Your Cart Is No Longer Available. Please Refresh.');
+    }
     if (qty > MAX_QTY_PER_ITEM) return bad(`Max ${MAX_QTY_PER_ITEM} Of Each Item Per Order.`);
     const tag = p.tag?.trim() || p.name;
     const left = available[sku] ?? 0;
