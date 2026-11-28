@@ -1,3 +1,6 @@
+'use client';
+
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { money, dateTime } from '@/lib/format';
 import { STATUS_LABELS, type Order } from '@/lib/orders';
@@ -12,9 +15,36 @@ const STATUS_CHIP: Record<string, string> = {
  * Dashboard strip for delivery orders: how many are open, plus the one to
  * focus on - the order in progress (on the way first, then accepted), or
  * the oldest new order once everything accepted has been delivered.
- * `orders` is null when the orders table can't be read.
+ * Starts from the server-rendered list, then polls /api/orders every 15s
+ * while the tab is visible (and right away when you come back to it).
+ * `initial` is null when the orders table can't be read.
  */
-export default function OrderAdminPreview({ orders }: { orders: Order[] | null }) {
+const POLL_MS = 15_000;
+
+export default function OrderAdminPreview({ initial }: { initial: Order[] | null }) {
+  const [orders, setOrders] = useState<Order[] | null>(initial);
+
+  useEffect(() => {
+    if (initial === null) return; // table not readable - stay hidden
+    let alive = true;
+    const load = async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const res = await fetch('/api/orders', { cache: 'no-store' });
+        if (!res.ok) return; // keep showing the last good data
+        const data = await res.json();
+        if (alive && Array.isArray(data.orders)) setOrders(data.orders);
+      } catch {}
+    };
+    const id = setInterval(load, POLL_MS);
+    document.addEventListener('visibilitychange', load);
+    return () => {
+      alive = false;
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', load);
+    };
+  }, [initial]);
+
   if (orders === null) return null;
 
   const current =

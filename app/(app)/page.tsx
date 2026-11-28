@@ -58,7 +58,7 @@ export default async function DashboardPage({
         <MonthSelect value={month} />
       </div>
 
-      <OrderAdminPreview orders={openOrders} />
+      <OrderAdminPreview initial={openOrders} />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         <KpiTile
