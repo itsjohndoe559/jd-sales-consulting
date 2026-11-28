@@ -39,13 +39,13 @@ const inputCls =
 type Draft = {
   cart: Record<string, number>;
   city: string;
-  zip: string;
+  name: string;
   street: string;
   phone: string;
   notes: string;
 };
 
-const EMPTY_DRAFT: Draft = { cart: {}, city: '', zip: '', street: '', phone: '', notes: '' };
+const EMPTY_DRAFT: Draft = { cart: {}, name: '', city: '', street: '', phone: '', notes: '' };
 
 export default function OrderForm() {
   const router = useRouter();
@@ -141,8 +141,8 @@ export default function OrderForm() {
 
   // What's still missing on the Delivery screen, in the order the fields appear.
   const missing: string[] = [];
+  if (!d.name.trim()) missing.push('Name');
   if (!d.city) missing.push('City');
-  if (!/^\d{5}$/.test(d.zip)) missing.push('ZIP');
   if (d.street.trim().length < 4) missing.push('Address');
   if (d.phone.replace(/\D/g, '').length < 10) missing.push('Phone');
   const addressDone = missing.length === 0;
@@ -183,7 +183,7 @@ export default function OrderForm() {
           phone: d.phone,
           address: d.street,
           city: d.city,
-          zip: d.zip,
+          name: d.name,
           notes: d.notes,
           website,
           payment_method: method,
@@ -209,7 +209,7 @@ export default function OrderForm() {
 
   const mapQuery =
     d.street.trim().length >= 4 && d.city
-      ? `${d.street.trim()}, ${d.city}, CA ${d.zip}`
+      ? `${d.street.trim()}, ${d.city}, CA`
       : d.city
       ? `${d.city}, CA`
       : 'Visalia, CA';
@@ -349,9 +349,16 @@ export default function OrderForm() {
             <MiniMap query={mapQuery} zoom={d.street.trim().length >= 4 && d.city ? 15 : 12} />
 
             <section className="card p-4 flex flex-col gap-3">
-              <div className="grid grid-cols-3 gap-3">
-                <div className="col-span-2">
-                  <Field label="City">
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Name">
+                  <input
+                    value={d.name}
+                    onChange={(e) => set('name', e.target.value)}
+                    autoComplete="name"
+                    className={inputCls}
+                  />
+                </Field>
+                <Field label="City">
                     <select value={d.city} onChange={(e) => set('city', e.target.value)} className={inputCls}>
                       <option value="">Choose City</option>
                       {DELIVERY_CITIES.map((c) => (
@@ -360,16 +367,6 @@ export default function OrderForm() {
                         </option>
                       ))}
                     </select>
-                  </Field>
-                </div>
-                <Field label="ZIP">
-                  <input
-                    value={d.zip}
-                    onChange={(e) => set('zip', e.target.value.replace(/\D/g, '').slice(0, 5))}
-                    inputMode="numeric"
-                    autoComplete="postal-code"
-                    className={inputCls}
-                  />
                 </Field>
               </div>
               <Field label="Address">
@@ -434,7 +431,14 @@ export default function OrderForm() {
                     }`}
                   >
                     <PaymentEmblem method={o.method} size={38} />
-                    <span className="font-medium">{o.method}</span>
+                    <span>
+                      <span className="block font-medium">{o.method}</span>
+                      {o.fee > 0 && (
+                        <span className="block text-[11px] font-bold text-jdred leading-tight">
+                          ${o.fee} FEE
+                        </span>
+                      )}
+                    </span>
                   </button>
                 );
               })}
@@ -447,9 +451,10 @@ export default function OrderForm() {
                   Edit
                 </button>
               </div>
+              <div className="font-medium">{d.name.trim()}</div>
               <div>{d.street.trim()}</div>
               <div className="text-slate">
-                {d.city}, CA {d.zip}
+                {d.city}, CA
               </div>
             </section>
 

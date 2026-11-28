@@ -53,7 +53,7 @@ export async function POST(req: NextRequest) {
   if (phone.length !== 10) return bad('Please Enter A 10-Digit Phone Number.');
   if (address_line.length < 4) return bad('Please Enter Your Street Address.');
   if (!DELIVERY_CITIES.includes(city)) return bad("Sorry, We Don't Deliver To That City.");
-  if (!/^\d{5}$/.test(zip)) return bad('Please Enter A 5-Digit ZIP Code.');
+  if (zip && !/^\d{5}$/.test(zip)) return bad('Please Enter A 5-Digit ZIP Code.'); // optional now
   const payment = paymentOption(method);
   if (!payment) return bad('Please Choose A Payment Method.');
 

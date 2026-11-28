@@ -121,8 +121,8 @@
 
 - **Public `/order` page** (no login), 3 screens with a progress bar (Items / Delivery / Payment). Header is just the JD logo + cart icon.
   1. **Items:** "Your Orders (n)" dropdown (this device's past orders, from localStorage `jd-orders`), "Pick Your Items" + search button, filter chips Deals / $25 / $30 / $35 / $40 (exact price), product grid (photo, tag, price, - qty + stepper silently capped at 10 or stock left). DEAL badge on deal items; sold-out items sorted last, greyed, SOLD OUT badge. Checkout bar with cart icon.
-  2. **Delivery:** "Where Are We Delivering To?" with a dark mini map (Google Maps embed, no API key, cropped to hide Google's overlay card). Fields in order: City + ZIP, Address, Phone, Notes (Optional). No name, no apt field. Disabled button spells out what's missing ("Need City, ZIP, Address, Phone").
-  3. **Payment:** emblem tiles, Delivering To + Your Cart summaries (both with Edit), totals, Confirm Order.
+  2. **Delivery:** "Where Are We Delivering To?" with a dark mini map (Google Maps embed, no API key, cropped to hide Google's overlay card). Fields in order: Name + City (one row), Address, Phone, Notes (Optional). No ZIP or apt field (ZIP is stored as '' and shown only if present on old orders). Disabled button spells out what's missing ("Need Name, City, Address, Phone").
+  3. **Payment:** emblem tiles (Cash App / PayPal / Card show a small bold red "$1 FEE"), Delivering To + Your Cart summaries (both with Edit), totals, Confirm Order.
   Then `/order/<token>`, a status screen that polls every 10s. Phone back button moves between screens (history entries keep Next.js's own state fields, otherwise its router reloads the page).
 - **Copy rule (Dominic's call):** all customer-facing text is Title Case ("Like This") or ALL CAPS, no filler subtext.
 - **Delivery area (set by Dominic, in dropdown order):** Visalia Free, Goshen Free, Farmersville $5, Tulare $5, Exeter $5, Ivanhoe $5, Lemon Cove $10, Dinuba $10, Orosi $10. Nothing else is deliverable. Lives in `DELIVERY_AREAS` in `lib/orders.ts`.

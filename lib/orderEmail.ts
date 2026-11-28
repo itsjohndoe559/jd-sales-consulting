@@ -41,7 +41,8 @@ function esc(s: string) {
 }
 
 export function buildOrderEmail(o: OrderEmailData) {
-  const fullAddress = `${o.address}, ${o.city}, CA ${o.zip}`;
+  const cityLine = `${o.city}, CA${o.zip ? ` ${o.zip}` : ''}`;
+  const fullAddress = `${o.address}, ${cityLine}`;
   const mapsUrl = `https://maps.google.com/?q=${encodeURIComponent(fullAddress)}`;
   const phonePretty = formatPhone(o.phone);
   const units = o.items.reduce((s, i) => s + i.qty, 0);
@@ -108,7 +109,7 @@ export function buildOrderEmail(o: OrderEmailData) {
             ${o.customerName ? `<div style="font-size:15px;font-weight:700;color:#14171A;">${esc(o.customerName)}</div>` : ''}
             <a href="${mapsUrl}" style="font-size:15px;color:#14171A;text-decoration:none;font-weight:${o.customerName ? 400 : 700};">${esc(
               o.address
-            )}<br>${esc(o.city)}, CA ${esc(o.zip)}</a>
+            )}<br>${esc(cityLine)}</a>
             <div style="margin-top:12px;">
               <a href="tel:${o.phone}" style="display:inline-block;background:#1FAE74;color:#FFFFFF;font-size:13px;font-weight:700;text-decoration:none;padding:8px 14px;border-radius:8px;">Call ${phonePretty}</a>
               <a href="${mapsUrl}" style="display:inline-block;background:#FFFFFF;border:1px solid #D9DCE0;color:#14171A;font-size:13px;font-weight:700;text-decoration:none;padding:7px 14px;border-radius:8px;margin-left:6px;">Directions</a>
@@ -154,7 +155,7 @@ export function buildOrderEmail(o: OrderEmailData) {
     '',
     'DELIVER TO',
     o.customerName || null,
-    `${o.address}, ${o.city}, CA ${o.zip}`,
+    fullAddress,
     phonePretty,
     o.notes ? `Notes: ${o.notes}` : null,
     '',

@@ -172,7 +172,7 @@ export default function OrderStatusView({ token }: { token: string }) {
         <h2 className="font-semibold mb-2">Delivering To</h2>
         {order.customer_name && <div>{order.customer_name}</div>}
         <div className="text-slate">
-          {order.address_line}, {order.city} {order.zip}
+          {order.address_line}, {order.city}{order.zip ? ` ${order.zip}` : ''}
         </div>
       </section>
 

@@ -139,7 +139,7 @@ export default function OrdersClient({ orders }: { orders: Order[] }) {
       <div className="flex flex-col gap-4">
         {list.map((o) => {
           const next = NEXT_STEP[o.status];
-          const address = `${o.address_line}, ${o.city}, CA ${o.zip}`;
+          const address = `${o.address_line}, ${o.city}, CA${o.zip ? ` ${o.zip}` : ''}`;
           return (
             <div key={o.id} className="card p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
