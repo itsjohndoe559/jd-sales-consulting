@@ -55,8 +55,9 @@ export function deliveryFeeFor(city: string): number | null {
   return DELIVERY_AREAS.find((a) => a.city === city)?.fee ?? null;
 }
 
-/** Price filter chips on the Items screen (exact price match). */
-export const PRICE_FILTERS = [25, 30, 35, 40];
+/** The 3 category filter slots on /order. Names are editable on Inventory (order_categories table). */
+export const CATEGORY_SLOTS = [1, 2, 3] as const;
+export const DEFAULT_CATEGORY_NAMES = ['Category 1', 'Category 2', 'Category 3'];
 
 // ---------------------------------------------------------------------------
 // Statuses

@@ -34,6 +34,8 @@ export default function OrderPageForm({
   deal,
   oldPrice,
   showOnOrder,
+  category,
+  categories,
   onDone,
 }: {
   sku: string;
@@ -43,6 +45,8 @@ export default function OrderPageForm({
   deal: boolean | null | undefined;
   oldPrice: number | null | undefined;
   showOnOrder: boolean | null | undefined;
+  category: number | null | undefined;
+  categories: string[];
   onDone: () => void;
 }) {
   const [tagValue, setTagValue] = useState(tag ?? '');
@@ -50,6 +54,7 @@ export default function OrderPageForm({
   const [isDeal, setIsDeal] = useState(!!deal);
   const [oldPriceValue, setOldPriceValue] = useState(oldPrice != null ? String(oldPrice) : '');
   const [shown, setShown] = useState(showOnOrder !== false);
+  const [cat, setCat] = useState<number | null>(category ?? null);
   const [busy, setBusy] = useState<'' | 'tag' | 'photo'>('');
   const [err, setErr] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
@@ -66,6 +71,7 @@ export default function OrderPageForm({
         deal: isDeal,
         old_price: oldPriceValue.trim() === '' ? null : Number(oldPriceValue),
         show_on_order: shown,
+        category: cat,
       }),
     });
     setBusy('');
@@ -170,7 +176,22 @@ export default function OrderPageForm({
             />
           </div>
         )}
-        <div className="flex gap-2 mt-2">
+        <div className="mt-3">
+          <div className="text-xs text-slate mb-1">Category</div>
+          <select
+            value={cat ?? ''}
+            onChange={(e) => setCat(e.target.value ? Number(e.target.value) : null)}
+            className="border border-line rounded px-2 py-1 text-sm"
+          >
+            <option value="">None</option>
+            {categories.map((n, i) => (
+              <option key={i} value={i + 1}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex gap-2 mt-3">
           <button
             onClick={saveTag}
             disabled={busy !== ''}

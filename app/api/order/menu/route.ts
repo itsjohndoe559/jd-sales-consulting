@@ -4,7 +4,7 @@
 
 import { NextResponse } from 'next/server';
 import { getProducts } from '@/lib/data';
-import { getAvailable } from '@/lib/ordersData';
+import { getAvailable, getCategoryNames } from '@/lib/ordersData';
 import { MAX_QTY_PER_ITEM } from '@/lib/orders';
 
 export const dynamic = 'force-dynamic';
@@ -12,7 +12,11 @@ export const revalidate = 0;
 
 export async function GET() {
   try {
-    const [products, available] = await Promise.all([getProducts(), getAvailable()]);
+    const [products, available, categories] = await Promise.all([
+      getProducts(),
+      getAvailable(),
+      getCategoryNames(),
+    ]);
     const menu = products
       .filter((p) => p.show_on_order !== false)
       .map((p) => ({
@@ -21,6 +25,7 @@ export async function GET() {
         image: p.image_url || null,
         price: Number(p.price),
         deal: !!p.deal,
+        category: p.category ?? null,
         // Only a real markdown gets a struck-through "was" price.
         oldPrice:
           p.deal && p.old_price != null && Number(p.old_price) > Number(p.price)
@@ -32,7 +37,7 @@ export async function GET() {
       .sort(
         (a, b) => Number(b.available > 0) - Number(a.available > 0) || a.tag.localeCompare(b.tag)
       );
-    return NextResponse.json({ menu });
+    return NextResponse.json({ menu, categories });
   } catch {
     return NextResponse.json({ error: 'Menu Is Unavailable Right Now.' }, { status: 500 });
   }

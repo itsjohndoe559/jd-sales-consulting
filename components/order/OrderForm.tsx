@@ -9,7 +9,8 @@ import {
   DELIVERY_CITIES,
   MAX_QTY_PER_ITEM,
   ORDER_PAYMENT_OPTIONS,
-  PRICE_FILTERS,
+  CATEGORY_SLOTS,
+  DEFAULT_CATEGORY_NAMES,
   quoteOrder,
   type OrderPaymentMethod,
 } from '@/lib/orders';
@@ -25,10 +26,13 @@ type MenuItem = {
   price: number;
   deal: boolean;
   oldPrice: number | null;
+  category: number | null;
   available: number;
 };
 type Step = 'items' | 'delivery' | 'payment';
-type Filter = 'deals' | number | null;
+type Filter = 'deals' | number | null; // number = category slot
+type Sort = 'az' | 'asc' | 'desc';
+const NEXT_SORT: Record<Sort, Sort> = { az: 'asc', asc: 'desc', desc: 'az' };
 
 const DRAFT_KEY = 'jd-order-draft';
 const STEP_INDEX: Record<Step, number> = { items: 0, delivery: 1, payment: 2 };
@@ -56,6 +60,8 @@ export default function OrderForm() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>(null);
+  const [sort, setSort] = useState<Sort>('az');
+  const [categories, setCategories] = useState<string[]>(DEFAULT_CATEGORY_NAMES);
   const [website, setWebsite] = useState(''); // honeypot
   const [method, setMethod] = useState<OrderPaymentMethod | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -88,6 +94,7 @@ export default function OrderForm() {
           if (q > 0) cart[m.sku] = q;
         }
         setMenu(items);
+        if (Array.isArray(res.categories) && res.categories.length === 3) setCategories(res.categories);
         setD({ ...draft, cart });
         loaded.current = true;
       })
@@ -123,14 +130,15 @@ export default function OrderForm() {
     if (!menu) return [];
     let list = menu;
     if (filter === 'deals') list = list.filter((m) => m.deal);
-    else if (typeof filter === 'number') list = list.filter((m) => m.price === filter);
-    if (query.trim()) {
-      list = rankBySkuThenName(list, query, () => '', (m) => m.tag);
-      // Keep sold out at the end even when searching.
-      list = [...list.filter((m) => m.available > 0), ...list.filter((m) => m.available <= 0)];
+    else if (typeof filter === 'number') list = list.filter((m) => m.category === filter);
+    // The menu arrives A-Z (sold out last); search ranking or a price sort
+    // reorders it, but sold out always stays at the end.
+    if (query.trim()) list = rankBySkuThenName(list, query, () => '', (m) => m.tag);
+    if (sort !== 'az') {
+      list = [...list].sort((a, b) => (sort === 'asc' ? a.price - b.price : b.price - a.price) || a.tag.localeCompare(b.tag));
     }
-    return list;
-  }, [menu, filter, query]);
+    return [...list.filter((m) => m.available > 0), ...list.filter((m) => m.available <= 0)];
+  }, [menu, filter, query, sort]);
 
   const cartItems = useMemo(
     () => (menu ?? []).filter((m) => d.cart[m.sku]).map((m) => ({ ...m, qty: d.cart[m.sku] })),
@@ -237,8 +245,12 @@ export default function OrderForm() {
           <>
             <PastOrders />
 
-            <div className="flex items-center justify-between gap-3 mb-3">
-              <h1 className="text-2xl font-bold">Pick Your Items</h1>
+            <div className="grid grid-cols-[2.5rem_1fr_2.5rem] items-center gap-2 mb-4">
+              <span aria-hidden="true" />
+              <h1 className="flex items-center justify-center gap-2.5 text-2xl font-bold text-center">
+                <MoneyBag />
+                JD Sales Menu
+              </h1>
               <button
                 onClick={() => {
                   setSearchOpen((o) => !o);
@@ -267,15 +279,31 @@ export default function OrderForm() {
               />
             )}
 
-            <div className="flex gap-2 overflow-x-auto pb-1 mb-4 -mx-4 px-4">
+            <div className="flex items-center gap-2 mb-4">
+              {/* Chips scroll sideways; the sort button stays pinned on the right. */}
+              <div className="flex gap-2 overflow-x-auto pb-1 -ml-4 pl-4 min-w-0 flex-1">
               <Chip active={filter === 'deals'} onClick={() => setFilter(filter === 'deals' ? null : 'deals')}>
-                Deals
+                DEALS
               </Chip>
-              {PRICE_FILTERS.map((p) => (
-                <Chip key={p} active={filter === p} onClick={() => setFilter(filter === p ? null : p)}>
-                  ${p}
+              {CATEGORY_SLOTS.map((slot) => (
+                <Chip key={slot} active={filter === slot} onClick={() => setFilter(filter === slot ? null : slot)}>
+                  {categories[slot - 1]}
                 </Chip>
               ))}
+              </div>
+              <button
+                onClick={() => setSort(NEXT_SORT[sort])}
+                aria-label={
+                  sort === 'az' ? 'Sort By Price' : sort === 'asc' ? 'Price Low To High' : 'Price High To Low'
+                }
+                className={`shrink-0 mb-1 px-3 py-1.5 rounded-full text-sm font-bold border flex items-center gap-0.5 ${
+                  sort === 'az' ? 'border-line text-slate hover:text-white' : 'border-jdred text-white bg-jdred/15'
+                }`}
+              >
+                <span className={sort === 'desc' ? 'text-jdred' : ''} aria-hidden="true">↓</span>
+                <span aria-hidden="true">$</span>
+                <span className={sort === 'asc' ? 'text-jdred' : ''} aria-hidden="true">↑</span>
+              </button>
             </div>
 
             {menuError && <p className="text-sm text-jdred">{menuError}</p>}
@@ -604,5 +632,28 @@ function StepBtn({
     >
       {children}
     </button>
+  );
+}
+
+function MoneyBag() {
+  return (
+    <svg viewBox="0 0 64 64" width="38" height="38" aria-hidden="true" className="shrink-0 drop-shadow">
+      <defs>
+        <linearGradient id="jdBag" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#34D399" />
+          <stop offset="1" stopColor="#13875A" />
+        </linearGradient>
+      </defs>
+      <path d="M23 5l9 6 9-6-2.5 11h-13z" fill="#1FAE74" />
+      <rect x="22.5" y="14.5" width="19" height="5.5" rx="2.5" fill="#C8202F" />
+      <path
+        d="M26 20C13 28 8.5 39 10 48c1.6 9 9.5 12 22 12s20.4-3 22-12c1.5-9-3-20-16-28z"
+        fill="url(#jdBag)"
+      />
+      <path d="M17 33c-2.5 4-3.5 8.5-3 12" stroke="#fff" strokeOpacity=".35" strokeWidth="3" strokeLinecap="round" fill="none" />
+      <text x="32" y="51" textAnchor="middle" fontSize="24" fontWeight="800" fill="#fff" fontFamily="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
+        $
+      </text>
+    </svg>
   );
 }

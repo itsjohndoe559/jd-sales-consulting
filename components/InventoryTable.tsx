@@ -128,7 +128,7 @@ function EditInfoForm({
   );
 }
 
-export default function InventoryTable({ rows }: { rows: Row[] }) {
+export default function InventoryTable({ rows, categories }: { rows: Row[]; categories: string[] }) {
   const router = useRouter();
   const [editingStockSku, setEditingStockSku] = useState<string | null>(null);
   const [editingInfoSku, setEditingInfoSku] = useState<string | null>(null);
@@ -289,6 +289,8 @@ export default function InventoryTable({ rows }: { rows: Row[] }) {
                 deal={p.deal}
                 oldPrice={p.old_price}
                 showOnOrder={p.show_on_order}
+                category={p.category}
+                categories={categories}
                 onDone={() => {
                   setEditingOrderSku(null);
                   router.refresh();
@@ -429,6 +431,8 @@ export default function InventoryTable({ rows }: { rows: Row[] }) {
                 deal={p.deal}
                 oldPrice={p.old_price}
                 showOnOrder={p.show_on_order}
+                category={p.category}
+                categories={categories}
                       onDone={() => {
                         setEditingOrderSku(null);
                         router.refresh();

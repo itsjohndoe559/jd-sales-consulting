@@ -12,7 +12,7 @@ type Row = Product & { onHand: number };
 
 const STOCK_STATUSES = ['In Stock', 'Low Stock'];
 
-export default function InventorySearchFilter({ rows }: { rows: Row[] }) {
+export default function InventorySearchFilter({ rows, categories }: { rows: Row[]; categories: string[] }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
@@ -114,7 +114,7 @@ export default function InventorySearchFilter({ rows }: { rows: Row[] }) {
           No SKUs match these filters.
         </div>
       ) : (
-        <InventoryTable rows={filtered} />
+        <InventoryTable rows={filtered} categories={categories} />
       )}
     </div>
   );

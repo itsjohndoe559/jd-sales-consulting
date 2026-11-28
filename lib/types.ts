@@ -14,6 +14,8 @@ export type Product = {
   old_price?: number | null;
   /** false hides the item from /order entirely. */
   show_on_order?: boolean | null;
+  /** /order category slot (1-3) or null for none. */
+  category?: number | null;
   created_at: string;
 };
 
