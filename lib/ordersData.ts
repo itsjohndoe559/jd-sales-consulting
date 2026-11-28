@@ -77,3 +77,15 @@ export function orderNotifyRecipients(): string[] {
     .map((s) => s.trim())
     .filter(Boolean);
 }
+
+/** Open orders only (new / accepted / on the way), oldest first. */
+export async function getOpenOrders(): Promise<Order[]> {
+  const sb = supabaseServer();
+  const { data, error } = await sb
+    .from('orders')
+    .select('*')
+    .in('status', OPEN_STATUSES)
+    .order('created_at', { ascending: true });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as Order[];
+}

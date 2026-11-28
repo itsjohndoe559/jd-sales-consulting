@@ -14,6 +14,8 @@ import KpiTile from '@/components/KpiTile';
 import RevenueChart from '@/components/RevenueChart';
 import MonthSelect from '@/components/MonthSelect';
 import GranularityTabs from '@/components/GranularityTabs';
+import OrderAdminPreview from '@/components/OrderAdminPreview';
+import { getOpenOrders } from '@/lib/ordersData';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -28,10 +30,12 @@ export default async function DashboardPage({
   const chartGranularity = (searchParams.chart ?? 'daily') as ChartGranularity;
   const topGranularity = (searchParams.top ?? 'monthly') as ChartGranularity;
 
-  const [products, transactions, onHand] = await Promise.all([
+  const [products, transactions, onHand, openOrders] = await Promise.all([
     getProducts(),
     getTransactions(),
     getOnHand(),
+    // Never let the orders preview take the dashboard down.
+    getOpenOrders().catch(() => null),
   ]);
 
   const { start, end } = monthRangeFor(month);
@@ -53,6 +57,8 @@ export default async function DashboardPage({
         </div>
         <MonthSelect value={month} />
       </div>
+
+      <OrderAdminPreview orders={openOrders} />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         <KpiTile
