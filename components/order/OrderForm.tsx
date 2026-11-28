@@ -247,7 +247,7 @@ export default function OrderForm() {
 
             <div className="grid grid-cols-[2.5rem_1fr_2.5rem] items-center gap-2 mb-4">
               <span aria-hidden="true" />
-              <h1 className="flex items-center justify-center gap-2.5 text-2xl font-bold text-center">
+              <h1 className="flex items-center justify-center gap-2 min-[380px]:gap-2.5 text-xl min-[380px]:text-2xl font-bold text-center whitespace-nowrap">
                 <MoneyBag />
                 JD Sales Menu
               </h1>
@@ -279,9 +279,8 @@ export default function OrderForm() {
               />
             )}
 
-            <div className="flex items-center gap-2 mb-4">
-              {/* Chips scroll sideways; the sort button stays pinned on the right. */}
-              <div className="flex gap-2 overflow-x-auto pb-1 -ml-4 pl-4 min-w-0 flex-1">
+            {/* 5 equal columns so every button fits on a phone; long category names truncate. */}
+            <div className="grid grid-cols-5 gap-1.5 mb-4">
               <Chip active={filter === 'deals'} onClick={() => setFilter(filter === 'deals' ? null : 'deals')}>
                 DEALS
               </Chip>
@@ -290,13 +289,12 @@ export default function OrderForm() {
                   {categories[slot - 1]}
                 </Chip>
               ))}
-              </div>
               <button
                 onClick={() => setSort(NEXT_SORT[sort])}
                 aria-label={
                   sort === 'az' ? 'Sort By Price' : sort === 'asc' ? 'Price Low To High' : 'Price High To Low'
                 }
-                className={`shrink-0 mb-1 px-3 py-1.5 rounded-full text-sm font-bold border flex items-center gap-0.5 ${
+                className={`min-w-0 h-9 rounded-full text-[11px] min-[380px]:text-[13px] font-bold border flex items-center justify-center gap-0.5 ${
                   sort === 'az' ? 'border-line text-slate hover:text-white' : 'border-jdred text-white bg-jdred/15'
                 }`}
               >
@@ -585,7 +583,8 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
     <button
       onClick={onClick}
       aria-pressed={active}
-      className={`shrink-0 px-4 py-1.5 rounded-full text-sm font-medium border ${
+      title={typeof children === 'string' ? children : undefined}
+      className={`min-w-0 h-9 px-1 min-[380px]:px-1.5 rounded-full text-[11px] min-[380px]:text-[13px] font-medium border truncate ${
         active ? 'bg-jdred border-jdred text-white' : 'border-line text-slate hover:text-white'
       }`}
     >
