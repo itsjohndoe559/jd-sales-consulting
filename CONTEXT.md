@@ -119,9 +119,14 @@
 
 ## 7. Delivery orders (added 11/28/26)
 
-- **Public `/order` page** (no login): customer picks items, enters name/phone/address, picks their city (delivery fee by zone), picks payment, sees the live total, places the order. Then lands on `/order/<token>`, a status screen that polls every 10s and updates as Johnny moves the order along.
+- **Public `/order` page** (no login), multi-screen with a progress bar (Items / Delivery / Payment):
+  1. **Items:** grid of in-stock products (photo, tag, price, - qty + stepper; silently capped at 10 per item or stock left). Cart icon in header + Checkout bar.
+  2. **Delivery:** "Where Are We Delivering To?" with a dark mini map (Google Maps embed, no API key, cropped to hide Google's overlay card), street / apt / city / ZIP / name / phone / notes, cart summary. Once the address is complete, Payment (emblem tiles) + totals appear below, then Confirm Order.
+  3. Lands on `/order/<token>`, a status screen that polls every 10s and updates as Johnny moves the order along.
+- **Copy rule (Dominic's call):** all customer-facing text is Title Case ("Like This") or ALL CAPS, no filler subtext (no "No fee", no "+$1 fee" under payment options, no "you pay when it arrives").
+- **Product tag + photo:** `products.tag` (name shown on /order, falls back to `name`) and `products.image_url` (public `product-images` bucket). Edited per item via the "Order Page" button on Inventory; photos are resized in the browser to 1000px JPEG before upload (`/api/products/image`). SQL: `supabase/products-order-page.sql`. Order items store the tag too; it's stripped before the sale is written to `transactions`.
 - **Dashboard `/orders` page** (behind login): queue of open orders, oldest first, auto-refreshes every 20s. Buttons: Accept -> I'm on the way -> Delivered + paid, or Cancel. Tap-to-call phone, Google Maps address link, "Copy customer link". New orders email `ORDER_NOTIFY_EMAILS` (falls back to `REPORT_EMAIL_RECIPIENTS`) via Resend.
-- **Table:** `orders` - run `supabase/orders.sql` once in the Supabase SQL Editor.
+- **Table:** `orders` - run `supabase/orders.sql` once in the Supabase SQL Editor (plus `supabase/products-order-page.sql` for tags/photos).
 - **Config lives in `lib/orders.ts`:** delivery zones (Visalia free; $5 / $10 / $20 tiers; unlisted city = no delivery), payment options ($1 fee for Cash App, PayPal, Card), statuses and allowed transitions.
 - **Public surface rules:** middleware exempts only `/order`, `/order/...`, `/api/order`, `/api/order/...` - matched exactly so `/orders` and `/api/orders` stay private. The server recomputes every price/fee/total from the products table. The public menu never exposes cost or real stock counts (availability is capped at 10). Honeypot field + per-phone and global rate limits.
 - **Stock:** available = on hand minus units in open (new/accepted/on the way) orders, so two customers can't both buy the last one.

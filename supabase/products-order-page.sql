@@ -1,0 +1,12 @@
+-- ORDER PAGE fields for products: a customer-facing tag + a product photo.
+-- Run once in the Supabase SQL Editor. Safe to re-run.
+-- Only ADDS two nullable columns and one storage bucket.
+
+alter table products add column if not exists tag text;        -- name shown on /order (blank = use item name)
+alter table products add column if not exists image_url text;  -- public photo URL (product-images bucket)
+
+-- Public bucket: product photos are meant to be seen by customers.
+-- (business-files stays private - nothing changes there.)
+insert into storage.buckets (id, name, public)
+values ('product-images', 'product-images', true)
+on conflict (id) do update set public = true;

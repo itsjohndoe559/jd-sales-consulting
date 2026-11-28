@@ -4,6 +4,10 @@ export type Product = {
   name: string;
   price: number;
   cost: number | null;
+  /** Customer-facing name on the /order page (falls back to name). */
+  tag?: string | null;
+  /** Public product photo (product-images bucket). */
+  image_url?: string | null;
   created_at: string;
 };
 

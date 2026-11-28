@@ -4,6 +4,7 @@ import { Fragment, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { money } from '@/lib/format';
 import type { Product } from '@/lib/types';
+import OrderPageForm from './OrderPageForm';
 
 type Row = Product & { onHand: number };
 
@@ -131,6 +132,7 @@ export default function InventoryTable({ rows }: { rows: Row[] }) {
   const router = useRouter();
   const [editingStockSku, setEditingStockSku] = useState<string | null>(null);
   const [editingInfoSku, setEditingInfoSku] = useState<string | null>(null);
+  const [editingOrderSku, setEditingOrderSku] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [renaming, setRenaming] = useState(false);
 
@@ -193,9 +195,15 @@ export default function InventoryTable({ rows }: { rows: Row[] }) {
             }`}
           >
             <div className="flex justify-between items-start mb-2">
-              <div>
-                <div className="font-medium">{p.name}</div>
-                <div className="text-xs text-slate">{p.sku}</div>
+              <div className="flex gap-2 items-center">
+                <Thumb src={p.image_url} />
+                <div>
+                  <div className="font-medium">{p.name}</div>
+                  <div className="text-xs text-slate">
+                    {p.sku}
+                    {p.tag ? ` · ${p.tag}` : ''}
+                  </div>
+                </div>
               </div>
               <div
                 className={`text-sm font-medium ${
@@ -245,6 +253,14 @@ export default function InventoryTable({ rows }: { rows: Row[] }) {
               >
                 Edit SKU/Name
               </button>
+              <button
+                onClick={() =>
+                  setEditingOrderSku(editingOrderSku === p.sku ? null : p.sku)
+                }
+                className="text-xs text-slate underline"
+              >
+                Order Page
+              </button>
             </div>
             {editingStockSku === p.sku && (
               <StockForm
@@ -263,6 +279,18 @@ export default function InventoryTable({ rows }: { rows: Row[] }) {
                 onSave={(newSku, newName) => renameProduct(p.sku, newSku, newName)}
               />
             )}
+            {editingOrderSku === p.sku && (
+              <OrderPageForm
+                sku={p.sku}
+                name={p.name}
+                tag={p.tag}
+                imageUrl={p.image_url}
+                onDone={() => {
+                  setEditingOrderSku(null);
+                  router.refresh();
+                }}
+              />
+            )}
           </div>
         ))}
       </div>
@@ -273,6 +301,7 @@ export default function InventoryTable({ rows }: { rows: Row[] }) {
           <tr className="text-[11px] text-slate uppercase text-left border-b border-line">
             <th className="pb-2">Item</th>
             <th className="pb-2">SKU</th>
+            <th className="pb-2">Tag</th>
             <th className="pb-2">Cost</th>
             <th className="pb-2">Price</th>
             <th className="pb-2 text-right">On Hand</th>
@@ -287,8 +316,14 @@ export default function InventoryTable({ rows }: { rows: Row[] }) {
                   p.onHand <= 10 ? 'bg-jdred/5' : ''
                 }`}
               >
-                <td className="py-2">{p.name}</td>
+                <td className="py-2">
+                  <div className="flex items-center gap-2">
+                    <Thumb src={p.image_url} />
+                    {p.name}
+                  </div>
+                </td>
                 <td className="py-2 text-slate">{p.sku}</td>
+                <td className="py-2 text-slate">{p.tag || '—'}</td>
                 <td className="py-2">
                   <input
                     key={`cost-${p.sku}-${p.cost}`}
@@ -337,12 +372,22 @@ export default function InventoryTable({ rows }: { rows: Row[] }) {
                     >
                       Edit
                     </button>
+                    <button
+                      onClick={() =>
+                        setEditingOrderSku(
+                          editingOrderSku === p.sku ? null : p.sku
+                        )
+                      }
+                      className="text-xs text-slate underline"
+                    >
+                      Order Page
+                    </button>
                   </div>
                 </td>
               </tr>
               {editingStockSku === p.sku && (
                 <tr className="bg-paper">
-                  <td colSpan={6} className="py-3">
+                  <td colSpan={7} className="py-3">
                     <StockForm
                       sku={p.sku}
                       saving={saving}
@@ -356,7 +401,7 @@ export default function InventoryTable({ rows }: { rows: Row[] }) {
               )}
               {editingInfoSku === p.sku && (
                 <tr className="bg-paper">
-                  <td colSpan={6} className="py-3">
+                  <td colSpan={7} className="py-3">
                     <EditInfoForm
                       sku={p.sku}
                       name={p.name}
@@ -367,10 +412,32 @@ export default function InventoryTable({ rows }: { rows: Row[] }) {
                   </td>
                 </tr>
               )}
+              {editingOrderSku === p.sku && (
+                <tr className="bg-paper">
+                  <td colSpan={7} className="py-3">
+                    <OrderPageForm
+                      sku={p.sku}
+                      name={p.name}
+                      tag={p.tag}
+                      imageUrl={p.image_url}
+                      onDone={() => {
+                        setEditingOrderSku(null);
+                        router.refresh();
+                      }}
+                    />
+                  </td>
+                </tr>
+              )}
             </Fragment>
           ))}
         </tbody>
       </table>
     </div>
   );
+}
+
+function Thumb({ src }: { src?: string | null }) {
+  if (!src) return null;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} alt="" className="w-8 h-8 rounded object-cover shrink-0" />;
 }

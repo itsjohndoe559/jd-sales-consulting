@@ -3,33 +3,33 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { money, dateTime, BUSINESS_TIMEZONE } from '@/lib/format';
-import { STATUS_LABELS, STATUS_STEPS, paymentOption, type PublicOrder } from '@/lib/orders';
+import { STATUS_LABELS, STATUS_STEPS, type PublicOrder } from '@/lib/orders';
+import { OrderHeader, ProgressBar } from './OrderChrome';
+import PaymentEmblem from './PaymentEmblem';
 
 const POLL_MS = 10_000;
 
 const STEP_COPY: Record<string, string> = {
-  new: 'We got your order. Johnny will confirm it shortly.',
-  accepted: 'Your order is confirmed and being packed up.',
-  on_the_way: 'Johnny is on the way to you now.',
-  delivered: 'Delivered. Thanks for ordering!',
+  new: 'We Got Your Order',
+  accepted: 'Your Order Is Confirmed',
+  on_the_way: 'Johnny Is On The Way',
+  delivered: 'Delivered. Thanks For Ordering!',
 };
 
 export default function OrderStatusView({ token }: { token: string }) {
   const [order, setOrder] = useState<PublicOrder | null>(null);
   const [error, setError] = useState('');
-  const [checkedAt, setCheckedAt] = useState<Date | null>(null);
 
   const load = useCallback(async () => {
     try {
       const res = await fetch(`/api/order/${token}`, { cache: 'no-store' });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        if (res.status === 404) setError('We could not find that order.');
+        if (res.status === 404) setError('We Could Not Find That Order.');
         return;
       }
       setOrder(data.order);
       setError('');
-      setCheckedAt(new Date());
     } catch {
       // Keep showing the last known status; next poll retries.
     }
@@ -60,16 +60,18 @@ export default function OrderStatusView({ token }: { token: string }) {
 
   if (error) {
     return (
+      <Shell>
       <div className="card p-6 text-center">
         <p className="mb-4">{error}</p>
         <Link href="/order" className="text-jdred underline">
-          Place a new order
+          Place A New Order
         </Link>
       </div>
+      </Shell>
     );
   }
 
-  if (!order) return <p className="text-slate">Loading your order...</p>;
+  if (!order) return <Shell><p className="text-slate">Loading...</p></Shell>;
 
   const cancelled = order.status === 'cancelled';
   const currentIdx = STATUS_STEPS.indexOf(order.status);
@@ -79,19 +81,19 @@ export default function OrderStatusView({ token }: { token: string }) {
     on_the_way: order.on_the_way_at,
     delivered: order.delivered_at,
   };
-  const pay = paymentOption(order.payment_method);
   const firstName = order.customer_name.split(' ')[0];
 
   return (
+    <Shell>
     <div className="flex flex-col gap-6">
       <div>
-        <div className="text-xs text-slate uppercase tracking-wide">Order #{order.order_number}</div>
+        <div className="text-xs text-slate tracking-wide">ORDER #{order.order_number}</div>
         <h1 className="text-2xl font-bold mt-1">
-          {cancelled ? 'Order cancelled' : `Thanks, ${firstName}!`}
+          {cancelled ? 'Order Cancelled' : `Thanks, ${firstName}!`}
         </h1>
-        <p className="text-sm text-slate mt-1">
+        <p className="text-slate mt-1">
           {cancelled
-            ? order.cancel_reason || 'This order was cancelled. Text us if you have questions.'
+            ? order.cancel_reason || 'Text Us If You Have Questions.'
             : STEP_COPY[order.status]}
         </p>
       </div>
@@ -123,28 +125,20 @@ export default function OrderStatusView({ token }: { token: string }) {
               );
             })}
           </ol>
-          {!finished && (
-            <p className="text-[11px] text-slate">
-              This page updates on its own.{checkedAt && ` Last checked ${checkedAt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: BUSINESS_TIMEZONE })}.`}
-            </p>
-          )}
         </section>
       )}
 
       <section className="card p-5 flex flex-col gap-1 text-sm">
         <h2 className="font-semibold mb-2">Payment</h2>
-        <div className="flex justify-between">
-          <span className="text-slate">Method</span>
-          <span>{order.payment_method}</span>
+        <div className="flex items-center gap-3">
+          <PaymentEmblem method={order.payment_method} size={32} />
+          <span className="font-medium">{order.payment_method}</span>
         </div>
-        {!cancelled && order.status !== 'delivered' && pay && (
-          <p className="text-xs text-slate">{pay.hint}. You pay when your order arrives.</p>
-        )}
         <div className="border-t border-line my-2" />
         {order.items.map((i) => (
           <div key={i.sku} className="flex justify-between gap-3">
             <span className="text-slate">
-              {i.qty} × {i.name}
+              {i.qty} × {i.tag || i.name}
             </span>
             <span className="tabular">{money(i.price * i.qty)}</span>
           </div>
@@ -160,7 +154,7 @@ export default function OrderStatusView({ token }: { token: string }) {
         </div>
         {order.payment_fee > 0 && (
           <div className="flex justify-between">
-            <span className="text-slate">{order.payment_method} fee</span>
+            <span className="text-slate">{order.payment_method} Fee</span>
             <span className="tabular">{money(order.payment_fee)}</span>
           </div>
         )}
@@ -171,7 +165,7 @@ export default function OrderStatusView({ token }: { token: string }) {
       </section>
 
       <section className="card p-5 text-sm">
-        <h2 className="font-semibold mb-2">Delivering to</h2>
+        <h2 className="font-semibold mb-2">Delivering To</h2>
         <div>{order.customer_name}</div>
         <div className="text-slate">
           {order.address_line}, {order.city} {order.zip}
@@ -179,8 +173,21 @@ export default function OrderStatusView({ token }: { token: string }) {
       </section>
 
       <Link href="/order" className="text-center text-sm text-slate underline">
-        Place another order
+        Place Another Order
       </Link>
     </div>
+    </Shell>
+  );
+}
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <>
+      <div className="sticky top-0 z-30 bg-ink border-b border-line">
+        <OrderHeader />
+        <ProgressBar step={2} full />
+      </div>
+      <main className="max-w-2xl mx-auto px-4 pt-5 pb-16">{children}</main>
+    </>
   );
 }

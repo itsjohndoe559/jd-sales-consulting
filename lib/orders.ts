@@ -13,19 +13,17 @@ export type OrderPaymentMethod = 'Cash' | 'Zelle' | 'Apple Pay' | 'Cash App' | '
 export const ORDER_PAYMENT_OPTIONS: {
   method: OrderPaymentMethod;
   fee: number;
-  /** What the customer sees under the option. */
-  hint: string;
   /** payment_method written to `transactions` when the order is delivered. */
   txnMethod: PaymentMethod;
 }[] = [
-  { method: 'Cash', fee: 0, hint: 'Pay cash at the door', txnMethod: 'Cash' },
-  { method: 'Zelle', fee: 0, hint: 'Send when your order arrives', txnMethod: 'Zelle' },
-  { method: 'Apple Pay', fee: 0, hint: 'Send when your order arrives', txnMethod: 'Apple Pay' },
-  { method: 'Cash App', fee: 1, hint: '+$1 fee', txnMethod: 'Cash App' },
-  { method: 'PayPal', fee: 1, hint: '+$1 fee', txnMethod: 'PayPal' },
+  { method: 'Cash', fee: 0, txnMethod: 'Cash' },
+  { method: 'Zelle', fee: 0, txnMethod: 'Zelle' },
+  { method: 'Apple Pay', fee: 0, txnMethod: 'Apple Pay' },
+  { method: 'Cash App', fee: 1, txnMethod: 'Cash App' },
+  { method: 'PayPal', fee: 1, txnMethod: 'PayPal' },
   // Card is run through Square at the door, so it lands as 'Square' in
   // transactions (Digital channel in channelFor3).
-  { method: 'Card', fee: 1, hint: '+$1 fee, tap or swipe at the door', txnMethod: 'Square' },
+  { method: 'Card', fee: 1, txnMethod: 'Square' },
 ];
 
 export function paymentOption(method: string) {
@@ -80,9 +78,9 @@ export function deliveryFeeFor(city: string): number | null {
 export type OrderStatus = 'new' | 'accepted' | 'on_the_way' | 'delivered' | 'cancelled';
 
 export const STATUS_LABELS: Record<OrderStatus, string> = {
-  new: 'Order received',
+  new: 'Order Received',
   accepted: 'Accepted',
-  on_the_way: 'On the way',
+  on_the_way: 'On The Way',
   delivered: 'Delivered',
   cancelled: 'Cancelled',
 };
@@ -113,6 +111,9 @@ export const STATUS_TIMESTAMP: Partial<Record<OrderStatus, keyof Order>> = {
 // Types + math
 // ---------------------------------------------------------------------------
 
+/** Order line item - a LineItem plus the customer-facing tag it was ordered under. */
+export type OrderItem = LineItem & { tag?: string };
+
 export type Order = {
   id: string;
   order_number: number;
@@ -123,7 +124,7 @@ export type Order = {
   city: string;
   zip: string;
   notes: string | null;
-  items: LineItem[];
+  items: OrderItem[];
   subtotal: number;
   delivery_fee: number;
   payment_fee: number;
@@ -170,7 +171,7 @@ function round2(n: number) {
   return Math.round(n * 100) / 100;
 }
 
-export function quoteOrder(items: LineItem[], city: string, method: string) {
+export function quoteOrder(items: { price: number; qty: number }[], city: string, method: string) {
   const subtotal = round2(items.reduce((s, i) => s + i.price * i.qty, 0));
   const deliveryFee = deliveryFeeFor(city) ?? 0;
   const paymentFee = paymentOption(method)?.fee ?? 0;

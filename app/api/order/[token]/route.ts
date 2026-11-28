@@ -13,7 +13,7 @@ export const revalidate = 0;
 export async function GET(_req: NextRequest, { params }: { params: { token: string } }) {
   const token = params.token;
   if (!/^[a-f0-9]{32}$/.test(token)) {
-    return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
+    return NextResponse.json({ error: 'Order Not Found.' }, { status: 404 });
   }
 
   const sb = supabaseServer();
@@ -23,8 +23,8 @@ export async function GET(_req: NextRequest, { params }: { params: { token: stri
     .eq('public_token', token)
     .maybeSingle();
 
-  if (error) return NextResponse.json({ error: 'Try again shortly.' }, { status: 500 });
-  if (!data) return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
+  if (error) return NextResponse.json({ error: 'Try Again Shortly.' }, { status: 500 });
+  if (!data) return NextResponse.json({ error: 'Order Not Found.' }, { status: 404 });
 
   return NextResponse.json(
     { order: toPublicOrder(data as Order) },

@@ -24,9 +24,9 @@ const STATUS_CHIP: Record<OrderStatus, string> = {
 
 /** The one main button for each open status. */
 const NEXT_STEP: Partial<Record<OrderStatus, { action: OrderAction; label: string }>> = {
-  new: { action: 'accept', label: 'Accept order' },
-  accepted: { action: 'on_the_way', label: "I'm on the way" },
-  on_the_way: { action: 'delivered', label: 'Delivered + paid' },
+  new: { action: 'accept', label: 'Accept Order' },
+  accepted: { action: 'on_the_way', label: "I'm On The Way" },
+  on_the_way: { action: 'delivered', label: 'Delivered + Paid' },
 };
 
 export default function OrdersClient({ orders }: { orders: Order[] }) {
@@ -74,7 +74,7 @@ export default function OrdersClient({ orders }: { orders: Order[] }) {
     setBusy(null);
     if (!res.ok) {
       const d = await res.json().catch(() => ({}));
-      alert(d.error ?? 'Something went wrong. Try again.');
+      alert(d.error ?? 'Something Went Wrong. Try Again.');
     }
     router.refresh();
   }
@@ -96,11 +96,9 @@ export default function OrdersClient({ orders }: { orders: Order[] }) {
         <div>
           <h1 className="text-2xl font-bold">Orders</h1>
           <p className="text-sm text-slate">
-            Delivery orders from the public{' '}
             <a href="/order" target="_blank" className="underline">
-              /order
-            </a>{' '}
-            page. Customers see each status change live.
+              Open Order Page
+            </a>
           </p>
         </div>
         <div className="flex gap-1 bg-paper rounded-full p-1 text-sm">
@@ -118,7 +116,7 @@ export default function OrdersClient({ orders }: { orders: Order[] }) {
 
       {list.length === 0 && (
         <div className="card p-6 text-sm text-slate">
-          {tab === 'open' ? 'No open orders right now.' : 'No finished orders yet.'}
+          {tab === 'open' ? 'No Open Orders' : 'No Finished Orders'}
         </div>
       )}
 
@@ -126,7 +124,6 @@ export default function OrdersClient({ orders }: { orders: Order[] }) {
         {list.map((o) => {
           const next = NEXT_STEP[o.status];
           const address = `${o.address_line}, ${o.city}, CA ${o.zip}`;
-          const fees = Number(o.delivery_fee) + Number(o.payment_fee);
           return (
             <div key={o.id} className="card p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -159,7 +156,7 @@ export default function OrdersClient({ orders }: { orders: Order[] }) {
                   >
                     {address}
                   </a>
-                  {o.notes && <div className="mt-2 text-slate">Note: {o.notes}</div>}
+                  {o.notes && <div className="mt-2 text-slate">Notes: {o.notes}</div>}
                   {o.cancel_reason && <div className="mt-2 text-slate">Cancelled: {o.cancel_reason}</div>}
                 </div>
                 <div>
@@ -178,13 +175,8 @@ export default function OrdersClient({ orders }: { orders: Order[] }) {
                   </div>
                   {Number(o.payment_fee) > 0 && (
                     <div className="flex justify-between text-slate">
-                      <span>{o.payment_method} fee</span>
+                      <span>{o.payment_method} Fee</span>
                       <span className="tabular">{money(Number(o.payment_fee))}</span>
-                    </div>
-                  )}
-                  {fees > 0 && (
-                    <div className="text-[11px] text-slate mt-1">
-                      Fees ({money(fees)}) go on the invoice, not product revenue.
                     </div>
                   )}
                 </div>
@@ -206,7 +198,7 @@ export default function OrdersClient({ orders }: { orders: Order[] }) {
                     disabled={busy === o.id}
                     className="border border-line rounded-full px-4 py-2 text-sm"
                   >
-                    Delivered + paid
+                    Delivered + Paid
                   </button>
                 )}
                 {OPEN_STATUSES.includes(o.status) && (
@@ -222,7 +214,7 @@ export default function OrdersClient({ orders }: { orders: Order[] }) {
                   onClick={() => copyLink(o)}
                   className="text-slate rounded-full px-3 py-2 text-sm hover:text-white ml-auto"
                 >
-                  {copied === o.id ? 'Copied!' : 'Copy customer link'}
+                  {copied === o.id ? 'Copied!' : 'Copy Customer Link'}
                 </button>
               </div>
             </div>
