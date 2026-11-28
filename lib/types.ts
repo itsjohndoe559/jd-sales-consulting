@@ -8,6 +8,8 @@ export type Product = {
   tag?: string | null;
   /** Public product photo (product-images bucket). */
   image_url?: string | null;
+  /** Shows under the Deals filter on /order. */
+  deal?: boolean | null;
   created_at: string;
 };
 

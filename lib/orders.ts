@@ -31,45 +31,32 @@ export function paymentOption(method: string) {
 }
 
 // ---------------------------------------------------------------------------
-// Delivery zones (radius-based tiers out from Visalia)
+// Delivery area + fees
 // ---------------------------------------------------------------------------
-// Edit this list to change who gets which fee. A city that isn't listed
-// can't be selected, which is how "we don't deliver past that" is enforced.
+// The set delivery area, in the order the city dropdown shows it. A city
+// that isn't listed can't be selected - that's how "we don't deliver past
+// that" is enforced. Edit here to change fees or add/remove cities.
 
-export const DELIVERY_ZONES: { fee: number; label: string; cities: string[] }[] = [
-  { fee: 0, label: 'Free delivery', cities: ['Visalia'] },
-  { fee: 5, label: '$5 delivery', cities: ['Goshen', 'Farmersville', 'Tulare', 'Ivanhoe'] },
-  {
-    fee: 10,
-    label: '$10 delivery',
-    cities: ['Exeter', 'Dinuba', 'Hanford', 'Woodlake', 'Lindsay', 'Traver', 'Cutler', 'Orosi'],
-  },
-  {
-    fee: 20,
-    label: '$20 delivery',
-    cities: [
-      'Porterville',
-      'Lemoore',
-      'Reedley',
-      'Kingsburg',
-      'Selma',
-      'Corcoran',
-      'Tipton',
-      'Pixley',
-      'Strathmore',
-      'Three Rivers',
-      'Orange Cove',
-      'Armona',
-    ],
-  },
+export const DELIVERY_AREAS: { city: string; fee: number }[] = [
+  { city: 'Visalia', fee: 0 },
+  { city: 'Goshen', fee: 0 },
+  { city: 'Farmersville', fee: 5 },
+  { city: 'Tulare', fee: 5 },
+  { city: 'Exeter', fee: 5 },
+  { city: 'Ivanhoe', fee: 5 },
+  { city: 'Lemon Cove', fee: 10 },
+  { city: 'Dinuba', fee: 10 },
+  { city: 'Orosi', fee: 10 },
 ];
 
-export const DELIVERY_CITIES = DELIVERY_ZONES.flatMap((z) => z.cities);
+export const DELIVERY_CITIES = DELIVERY_AREAS.map((a) => a.city);
 
 export function deliveryFeeFor(city: string): number | null {
-  const zone = DELIVERY_ZONES.find((z) => z.cities.includes(city));
-  return zone ? zone.fee : null;
+  return DELIVERY_AREAS.find((a) => a.city === city)?.fee ?? null;
 }
+
+/** Price filter chips on the Items screen (exact price match). */
+export const PRICE_FILTERS = [25, 30, 35, 40];
 
 // ---------------------------------------------------------------------------
 // Statuses

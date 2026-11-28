@@ -8,11 +8,10 @@ import { supabaseServer } from '@/lib/supabase';
 import { getProducts } from '@/lib/data';
 import { getAvailable, orderNotifyRecipients } from '@/lib/ordersData';
 import { sendEmail } from '@/lib/emailService';
-import { money } from '@/lib/format';
+import { buildOrderEmail } from '@/lib/orderEmail';
 import {
   DELIVERY_CITIES,
   MAX_QTY_PER_ITEM,
-  formatPhone,
   paymentOption,
   quoteOrder,
   type OrderItem,
@@ -30,13 +29,6 @@ function clean(v: unknown, max: number) {
   return typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, max) : '';
 }
 
-function escapeHtml(s: string) {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 export async function POST(req: NextRequest) {
   let body: Record<string, unknown>;
@@ -49,7 +41,7 @@ export async function POST(req: NextRequest) {
   // Honeypot: a hidden field real customers never see or fill in.
   if (clean(body.website, 200)) return bad('Invalid Request.');
 
-  const customer_name = clean(body.name, 80);
+  const customer_name = clean(body.name, 80); // optional - the form no longer asks
   let phone = typeof body.phone === 'string' ? body.phone.replace(/\D/g, '') : '';
   if (phone.length === 11 && phone.startsWith('1')) phone = phone.slice(1);
   const address_line = clean(body.address, 200);
@@ -58,7 +50,6 @@ export async function POST(req: NextRequest) {
   const notes = clean(body.notes, 500) || null;
   const method = clean(body.payment_method, 20);
 
-  if (!customer_name) return bad('Please Enter Your Name.');
   if (phone.length !== 10) return bad('Please Enter A 10-Digit Phone Number.');
   if (address_line.length < 4) return bad('Please Enter Your Street Address.');
   if (!DELIVERY_CITIES.includes(city)) return bad("Sorry, We Don't Deliver To That City.");
@@ -139,7 +130,7 @@ export async function POST(req: NextRequest) {
       total: quote.total,
       payment_method: payment.method,
     })
-    .select('order_number')
+    .select('order_number, created_at')
     .single();
 
   if (error || !order) {
@@ -150,35 +141,24 @@ export async function POST(req: NextRequest) {
   try {
     const recipients = orderNotifyRecipients();
     if (recipients.length && process.env.RESEND_API_KEY) {
-      const link = `${req.nextUrl.origin}/orders`;
-      const lines = items.map((i) => `${i.qty} x ${i.name} (${i.sku}) - ${money(i.price * i.qty)}`);
-      const text = [
-        `New delivery order #${order.order_number}`,
-        '',
-        `${customer_name} - ${formatPhone(phone)}`,
-        `${address_line}, ${city} ${zip}`,
-        notes ? `Notes: ${notes}` : '',
-        '',
-        ...lines,
-        '',
-        `Subtotal: ${money(quote.subtotal)}`,
-        `Delivery: ${money(quote.deliveryFee)}`,
-        quote.paymentFee ? `${payment.method} fee: ${money(quote.paymentFee)}` : '',
-        `Total: ${money(quote.total)} - paying with ${payment.method}`,
-        '',
-        `Open orders: ${link}`,
-      ]
-        .filter((l, i, arr) => l !== '' || arr[i - 1] !== '')
-        .join('\n');
-      const html = `<pre style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:14px;white-space:pre-wrap;">${escapeHtml(
-        text
-      )}</pre>`;
-      await sendEmail(
-        recipients,
-        `New order #${order.order_number} - ${money(quote.total)} (${city})`,
-        html,
-        text
-      );
+      const { subject, html, text } = buildOrderEmail({
+        orderNumber: order.order_number,
+        createdAt: order.created_at,
+        customerName: customer_name,
+        phone,
+        address: address_line,
+        city,
+        zip,
+        notes,
+        items,
+        subtotal: quote.subtotal,
+        deliveryFee: quote.deliveryFee,
+        paymentFee: quote.paymentFee,
+        total: quote.total,
+        paymentMethod: payment.method,
+        adminUrl: `${req.nextUrl.origin}/order-adminJD`,
+      });
+      await sendEmail(recipients, subject, html, text);
     }
   } catch (e) {
     console.error('Order notification email failed:', e);

@@ -66,12 +66,13 @@ export async function POST(req: NextRequest) {
 // would silently stop matching the renamed product.
 export async function PATCH(req: NextRequest) {
   const body = await req.json();
-  const { sku, price, cost, newSku, newName, tag, image_url } = body as {
+  const { sku, price, cost, newSku, newName, tag, image_url, deal } = body as {
     sku: string;
     price?: number;
     cost?: number | null;
     tag?: string | null;
     image_url?: string | null;
+    deal?: boolean;
     newSku?: string;
     newName?: string;
   };
@@ -128,6 +129,7 @@ export async function PATCH(req: NextRequest) {
   // Order-page fields (see supabase/products-order-page.sql).
   if (tag !== undefined) priceCostUpdate.tag = tag?.trim() || null;
   if (image_url !== undefined) priceCostUpdate.image_url = image_url || null;
+  if (deal !== undefined) priceCostUpdate.deal = !!deal;
 
   // An empty update payload (e.g. a rename-only request that never touched
   // price/cost) makes PostgREST's UPDATE match nothing to actually set,

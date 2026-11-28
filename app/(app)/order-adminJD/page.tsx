@@ -12,7 +12,7 @@ export default async function OrdersPage() {
   } catch (e) {
     return (
       <div className="card p-6 max-w-xl">
-        <h1 className="text-xl font-bold mb-2">Orders</h1>
+        <h1 className="text-xl font-bold mb-2">Order Admin</h1>
         <p className="text-sm text-slate">
           Couldn't load orders ({(e as Error).message}). If this is the first time, run{' '}
           <code>supabase/orders.sql</code> in the Supabase SQL Editor.

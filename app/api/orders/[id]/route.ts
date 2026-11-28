@@ -74,7 +74,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       // Strip the order-page tag - transactions keep the plain LineItem shape.
       items: order.items.map(({ sku, name, price, qty }) => ({ sku, name, price, qty })),
       extraCharges: Number(order.delivery_fee) + Number(order.payment_fee),
-      customer_name: order.customer_name,
+      customer_name: order.customer_name || null,
       customer_contact: `${formatPhone(order.phone)} - ${order.address_line}, ${order.city} ${order.zip}`,
     });
 

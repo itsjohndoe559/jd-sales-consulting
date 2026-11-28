@@ -285,6 +285,7 @@ export default function InventoryTable({ rows }: { rows: Row[] }) {
                 name={p.name}
                 tag={p.tag}
                 imageUrl={p.image_url}
+                deal={p.deal}
                 onDone={() => {
                   setEditingOrderSku(null);
                   router.refresh();
@@ -420,6 +421,7 @@ export default function InventoryTable({ rows }: { rows: Row[] }) {
                       name={p.name}
                       tag={p.tag}
                       imageUrl={p.image_url}
+                deal={p.deal}
                       onDone={() => {
                         setEditingOrderSku(null);
                         router.refresh();

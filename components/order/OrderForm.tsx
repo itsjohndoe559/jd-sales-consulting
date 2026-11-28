@@ -2,42 +2,49 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
 import { money } from '@/lib/format';
+import { rankBySkuThenName } from '@/lib/search';
+import { addOrderToken } from '@/lib/orderHistory';
 import {
   DELIVERY_CITIES,
   MAX_QTY_PER_ITEM,
   ORDER_PAYMENT_OPTIONS,
+  PRICE_FILTERS,
   quoteOrder,
   type OrderPaymentMethod,
 } from '@/lib/orders';
 import { CartIcon, OrderHeader, ProgressBar } from './OrderChrome';
 import PaymentEmblem from './PaymentEmblem';
 import MiniMap from './MiniMap';
+import PastOrders from './PastOrders';
 
-type MenuItem = { sku: string; tag: string; image: string | null; price: number; available: number };
-type Step = 'items' | 'delivery';
+type MenuItem = {
+  sku: string;
+  tag: string;
+  image: string | null;
+  price: number;
+  deal: boolean;
+  available: number;
+};
+type Step = 'items' | 'delivery' | 'payment';
+type Filter = 'deals' | number | null;
 
-export const LAST_ORDER_KEY = 'jd-last-order';
 const DRAFT_KEY = 'jd-order-draft';
-
-const SORTED_CITIES = [...DELIVERY_CITIES].sort();
+const STEP_INDEX: Record<Step, number> = { items: 0, delivery: 1, payment: 2 };
 
 const inputCls =
   'w-full bg-paper border border-line rounded-lg px-3 py-3 text-base focus:outline-none focus:border-slate';
 
 type Draft = {
   cart: Record<string, number>;
-  name: string;
-  phone: string;
-  street: string;
-  apt: string;
   city: string;
   zip: string;
+  street: string;
+  phone: string;
   notes: string;
 };
 
-const EMPTY_DRAFT: Draft = { cart: {}, name: '', phone: '', street: '', apt: '', city: '', zip: '', notes: '' };
+const EMPTY_DRAFT: Draft = { cart: {}, city: '', zip: '', street: '', phone: '', notes: '' };
 
 export default function OrderForm() {
   const router = useRouter();
@@ -45,12 +52,15 @@ export default function OrderForm() {
   const [menu, setMenu] = useState<MenuItem[] | null>(null);
   const [menuError, setMenuError] = useState('');
   const [d, setD] = useState<Draft>(EMPTY_DRAFT);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<Filter>(null);
   const [website, setWebsite] = useState(''); // honeypot
   const [method, setMethod] = useState<OrderPaymentMethod | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-  const [lastOrder, setLastOrder] = useState<string | null>(null);
   const loaded = useRef(false);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((prev) => ({ ...prev, [k]: v }));
 
@@ -60,7 +70,6 @@ export default function OrderForm() {
     try {
       const raw = sessionStorage.getItem(DRAFT_KEY);
       if (raw) draft = { ...EMPTY_DRAFT, ...JSON.parse(raw) };
-      setLastOrder(localStorage.getItem(LAST_ORDER_KEY));
     } catch {}
 
     fetch('/api/order/menu', { cache: 'no-store' })
@@ -74,8 +83,8 @@ export default function OrderForm() {
         // Drop anything from the saved cart that sold out since.
         const cart: Record<string, number> = {};
         for (const m of items) {
-          const q = draft.cart[m.sku];
-          if (q) cart[m.sku] = Math.min(q, m.available);
+          const q = Math.min(draft.cart[m.sku] ?? 0, m.available);
+          if (q > 0) cart[m.sku] = q;
         }
         setMenu(items);
         setD({ ...draft, cart });
@@ -93,10 +102,34 @@ export default function OrderForm() {
 
   // Phone back button moves between screens instead of leaving the page.
   useEffect(() => {
-    const onPop = (e: PopStateEvent) => setStep(e.state?.orderStep === 'delivery' ? 'delivery' : 'items');
+    // Keep Next.js's own history fields (__NA etc.) - without them its router
+    // treats Back as a foreign entry and reloads the page.
+    window.history.replaceState({ ...window.history.state, orderStep: 'items' }, '');
+    const onPop = (e: PopStateEvent) => {
+      const s = e.state?.orderStep;
+      setStep(s === 'delivery' || s === 'payment' ? s : 'items');
+      window.scrollTo(0, 0);
+    };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
+
+  useEffect(() => {
+    if (searchOpen) searchRef.current?.focus();
+  }, [searchOpen]);
+
+  const visibleMenu = useMemo(() => {
+    if (!menu) return [];
+    let list = menu;
+    if (filter === 'deals') list = list.filter((m) => m.deal);
+    else if (typeof filter === 'number') list = list.filter((m) => m.price === filter);
+    if (query.trim()) {
+      list = rankBySkuThenName(list, query, () => '', (m) => m.tag);
+      // Keep sold out at the end even when searching.
+      list = [...list.filter((m) => m.available > 0), ...list.filter((m) => m.available <= 0)];
+    }
+    return list;
+  }, [menu, filter, query]);
 
   const cartItems = useMemo(
     () => (menu ?? []).filter((m) => d.cart[m.sku]).map((m) => ({ ...m, qty: d.cart[m.sku] })),
@@ -105,13 +138,13 @@ export default function OrderForm() {
   const unitCount = cartItems.reduce((s, i) => s + i.qty, 0);
   const quote = quoteOrder(cartItems, d.city, method ?? '');
 
-  const phoneDigits = d.phone.replace(/\D/g, '');
-  const addressDone =
-    d.name.trim().length > 0 &&
-    phoneDigits.length >= 10 &&
-    d.street.trim().length >= 4 &&
-    !!d.city &&
-    /^\d{5}$/.test(d.zip);
+  // What's still missing on the Delivery screen, in the order the fields appear.
+  const missing: string[] = [];
+  if (!d.city) missing.push('City');
+  if (!/^\d{5}$/.test(d.zip)) missing.push('ZIP');
+  if (d.street.trim().length < 4) missing.push('Address');
+  if (d.phone.replace(/\D/g, '').length < 10) missing.push('Phone');
+  const addressDone = missing.length === 0;
   const canSubmit = unitCount > 0 && addressDone && !!method && !submitting;
 
   function setQty(item: MenuItem, qty: number) {
@@ -125,17 +158,16 @@ export default function OrderForm() {
     });
   }
 
-  function goDelivery() {
-    if (unitCount === 0) return;
-    setStep('delivery');
-    window.history.pushState({ orderStep: 'delivery' }, '');
-    window.scrollTo(0, 0);
-  }
-
-  function goItems() {
-    if (window.history.state?.orderStep === 'delivery') window.history.back();
-    else setStep('items');
-    window.scrollTo(0, 0);
+  function go(next: Step) {
+    if (next === step) return;
+    if (STEP_INDEX[next] > STEP_INDEX[step]) {
+      window.history.pushState({ ...window.history.state, orderStep: next }, '');
+      setStep(next);
+      window.scrollTo(0, 0);
+    } else {
+      // Going back: use real history so the phone's back button stays in sync.
+      window.history.go(STEP_INDEX[next] - STEP_INDEX[step]);
+    }
   }
 
   async function submit() {
@@ -147,9 +179,8 @@ export default function OrderForm() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          name: d.name,
           phone: d.phone,
-          address: d.apt.trim() ? `${d.street.trim()}, ${d.apt.trim()}` : d.street,
+          address: d.street,
           city: d.city,
           zip: d.zip,
           notes: d.notes,
@@ -164,11 +195,11 @@ export default function OrderForm() {
         setSubmitting(false);
         return;
       }
+      addOrderToken(data.token);
       try {
-        localStorage.setItem(LAST_ORDER_KEY, data.token);
         sessionStorage.removeItem(DRAFT_KEY);
       } catch {}
-      router.push(`/order/${data.token}`);
+      router.replace(`/order/${data.token}`);
     } catch {
       setError('Connection Problem. Please Try Again.');
       setSubmitting(false);
@@ -188,7 +219,7 @@ export default function OrderForm() {
         <OrderHeader
           right={
             <button
-              onClick={goDelivery}
+              onClick={() => step === 'items' && unitCount > 0 && go('delivery')}
               disabled={unitCount === 0}
               aria-label={`Cart, ${unitCount} Items`}
               className="p-2 text-white disabled:text-slate"
@@ -197,58 +228,110 @@ export default function OrderForm() {
             </button>
           }
         />
-        <ProgressBar step={step === 'items' ? 0 : addressDone ? 2 : 1} full={step === 'delivery' && addressDone && !!method} />
+        <ProgressBar step={STEP_INDEX[step]} full={step === 'payment' && !!method} />
       </div>
 
       <main className="max-w-2xl mx-auto px-4 pt-5 pb-36">
-        {step === 'items' ? (
+        {step === 'items' && (
           <>
-            {lastOrder && (
-              <Link
-                href={`/order/${lastOrder}`}
-                className="card px-4 py-3 mb-4 text-sm flex justify-between items-center hover:border-slate"
+            <PastOrders />
+
+            <div className="flex items-center justify-between gap-3 mb-3">
+              <h1 className="text-2xl font-bold">Pick Your Items</h1>
+              <button
+                onClick={() => {
+                  setSearchOpen((o) => !o);
+                  if (searchOpen) setQuery('');
+                }}
+                aria-label={searchOpen ? 'Close Search' : 'Search'}
+                aria-expanded={searchOpen}
+                className={`w-10 h-10 rounded-full flex items-center justify-center border ${
+                  searchOpen ? 'border-jdred text-white' : 'border-line text-slate hover:text-white'
+                }`}
               >
-                <span>Track Your Last Order</span>
-                <span className="text-slate">→</span>
-              </Link>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="M20 20l-3.5-3.5" />
+                </svg>
+              </button>
+            </div>
+
+            {searchOpen && (
+              <input
+                ref={searchRef}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search Items"
+                className={`${inputCls} mb-3`}
+              />
             )}
-            <h1 className="text-2xl font-bold mb-4">Pick Your Items</h1>
+
+            <div className="flex gap-2 overflow-x-auto pb-1 mb-4 -mx-4 px-4">
+              <Chip active={filter === 'deals'} onClick={() => setFilter(filter === 'deals' ? null : 'deals')}>
+                Deals
+              </Chip>
+              {PRICE_FILTERS.map((p) => (
+                <Chip key={p} active={filter === p} onClick={() => setFilter(filter === p ? null : p)}>
+                  ${p}
+                </Chip>
+              ))}
+            </div>
+
             {menuError && <p className="text-sm text-jdred">{menuError}</p>}
             {!menu && !menuError && <p className="text-sm text-slate">Loading...</p>}
-            {menu && menu.length === 0 && <p className="text-slate">Everything Is Sold Out Right Now.</p>}
+            {menu && visibleMenu.length === 0 && <p className="text-slate">No Items Match</p>}
+
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {menu?.map((m) => {
+              {visibleMenu.map((m) => {
                 const qty = d.cart[m.sku] ?? 0;
+                const soldOut = m.available <= 0;
                 const atMax = qty >= Math.min(m.available, MAX_QTY_PER_ITEM);
                 return (
                   <div
                     key={m.sku}
                     className={`card overflow-hidden flex flex-col ${qty > 0 ? 'border-jdred' : ''}`}
                   >
-                    <ProductImage src={m.image} alt={m.tag} />
+                    <div className="relative">
+                      <ProductImage src={m.image} alt={m.tag} dim={soldOut} />
+                      {soldOut ? (
+                        <Badge className="bg-ink/90 text-white">SOLD OUT</Badge>
+                      ) : (
+                        m.deal && <Badge className="bg-jdred text-white">DEAL</Badge>
+                      )}
+                    </div>
                     <div className="p-3 flex flex-col gap-2 flex-1">
                       <div className="flex-1">
-                        <div className="font-semibold text-sm leading-snug">{m.tag}</div>
+                        <div className={`font-semibold text-sm leading-snug ${soldOut ? 'text-slate' : ''}`}>
+                          {m.tag}
+                        </div>
                         <div className="text-sm text-slate tabular mt-0.5">{money(m.price)}</div>
                       </div>
-                      <div className="flex items-center justify-between bg-paper rounded-full p-1">
-                        <StepBtn label={`Remove One ${m.tag}`} disabled={qty === 0} onClick={() => setQty(m, qty - 1)}>
-                          −
-                        </StepBtn>
-                        <span className="tabular font-semibold">{qty}</span>
-                        <StepBtn label={`Add One ${m.tag}`} disabled={atMax} onClick={() => setQty(m, qty + 1)}>
-                          +
-                        </StepBtn>
-                      </div>
+                      {soldOut ? (
+                        <div className="h-11 rounded-full bg-paper flex items-center justify-center text-xs tracking-widest text-slate">
+                          SOLD OUT
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-between bg-paper rounded-full p-1">
+                          <StepBtn label={`Remove One ${m.tag}`} disabled={qty === 0} onClick={() => setQty(m, qty - 1)}>
+                            −
+                          </StepBtn>
+                          <span className="tabular font-semibold">{qty}</span>
+                          <StepBtn label={`Add One ${m.tag}`} disabled={atMax} onClick={() => setQty(m, qty + 1)}>
+                            +
+                          </StepBtn>
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
               })}
             </div>
           </>
-        ) : (
+        )}
+
+        {step === 'delivery' && (
           <div className="flex flex-col gap-5">
-            <button onClick={goItems} className="self-start text-sm text-slate hover:text-white">
+            <button onClick={() => go('items')} className="self-start text-sm text-slate hover:text-white">
               ‹ Back To Items
             </button>
             <h1 className="text-2xl font-bold -mt-2">Where Are We Delivering To?</h1>
@@ -256,29 +339,12 @@ export default function OrderForm() {
             <MiniMap query={mapQuery} zoom={d.street.trim().length >= 4 && d.city ? 15 : 12} />
 
             <section className="card p-4 flex flex-col gap-3">
-              <Field label="Street Address">
-                <input
-                  value={d.street}
-                  onChange={(e) => set('street', e.target.value)}
-                  autoComplete="address-line1"
-                  placeholder="123 Main St"
-                  className={inputCls}
-                />
-              </Field>
-              <Field label="Apt / Suite">
-                <input
-                  value={d.apt}
-                  onChange={(e) => set('apt', e.target.value)}
-                  autoComplete="address-line2"
-                  className={inputCls}
-                />
-              </Field>
               <div className="grid grid-cols-3 gap-3">
                 <div className="col-span-2">
                   <Field label="City">
                     <select value={d.city} onChange={(e) => set('city', e.target.value)} className={inputCls}>
                       <option value="">Choose City</option>
-                      {SORTED_CITIES.map((c) => (
+                      {DELIVERY_CITIES.map((c) => (
                         <option key={c} value={c}>
                           {c}
                         </option>
@@ -296,11 +362,12 @@ export default function OrderForm() {
                   />
                 </Field>
               </div>
-              <Field label="Name">
+              <Field label="Address">
                 <input
-                  value={d.name}
-                  onChange={(e) => set('name', e.target.value)}
-                  autoComplete="name"
+                  value={d.street}
+                  onChange={(e) => set('street', e.target.value)}
+                  autoComplete="street-address"
+                  placeholder="123 Main St, Apt 4"
                   className={inputCls}
                 />
               </Field>
@@ -314,7 +381,7 @@ export default function OrderForm() {
                   className={inputCls}
                 />
               </Field>
-              <Field label="Notes">
+              <Field label="Notes (Optional)">
                 <textarea
                   value={d.notes}
                   onChange={(e) => set('notes', e.target.value)}
@@ -334,56 +401,67 @@ export default function OrderForm() {
                 name="website"
               />
             </section>
+          </div>
+        )}
 
-            <section className="card p-4">
+        {step === 'payment' && (
+          <div className="flex flex-col gap-5">
+            <button onClick={() => go('delivery')} className="self-start text-sm text-slate hover:text-white">
+              ‹ Back To Delivery
+            </button>
+            <h1 className="text-2xl font-bold -mt-2">How Are You Paying?</h1>
+
+            <div className="grid grid-cols-2 gap-2">
+              {ORDER_PAYMENT_OPTIONS.map((o) => {
+                const active = method === o.method;
+                return (
+                  <button
+                    key={o.method}
+                    onClick={() => setMethod(o.method)}
+                    aria-pressed={active}
+                    className={`flex items-center gap-3 rounded-lg border p-3 text-left ${
+                      active ? 'border-jdred bg-jdred/10' : 'border-line bg-[#16181C] hover:border-slate'
+                    }`}
+                  >
+                    <PaymentEmblem method={o.method} size={38} />
+                    <span className="font-medium">{o.method}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <section className="card p-4 text-sm">
               <div className="flex justify-between items-center mb-2">
-                <h2 className="font-semibold">Your Cart</h2>
-                <button onClick={goItems} className="text-sm text-jdred">
+                <h2 className="font-semibold text-base">Delivering To</h2>
+                <button onClick={() => go('delivery')} className="text-jdred">
                   Edit
                 </button>
               </div>
-              <div className="flex flex-col gap-1 text-sm">
-                {cartItems.map((i) => (
-                  <Row key={i.sku} label={`${i.qty} × ${i.tag}`} value={money(i.price * i.qty)} />
-                ))}
+              <div>{d.street.trim()}</div>
+              <div className="text-slate">
+                {d.city}, CA {d.zip}
               </div>
             </section>
 
-            {addressDone && (
-              <>
-                <section className="card p-4">
-                  <h2 className="font-semibold mb-3">Payment</h2>
-                  <div className="grid grid-cols-2 gap-2">
-                    {ORDER_PAYMENT_OPTIONS.map((o) => {
-                      const active = method === o.method;
-                      return (
-                        <button
-                          key={o.method}
-                          onClick={() => setMethod(o.method)}
-                          aria-pressed={active}
-                          className={`flex items-center gap-3 rounded-lg border p-2.5 text-left ${
-                            active ? 'border-jdred bg-jdred/10' : 'border-line hover:border-slate'
-                          }`}
-                        >
-                          <PaymentEmblem method={o.method} size={36} />
-                          <span className="font-medium text-sm">{o.method}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
-
-                <section className="card p-4 flex flex-col gap-1 text-sm">
-                  <Row label="Items" value={money(quote.subtotal)} />
-                  <Row label="Delivery" value={quote.deliveryFee === 0 ? 'Free' : money(quote.deliveryFee)} />
-                  {quote.paymentFee > 0 && <Row label={`${method} Fee`} value={money(quote.paymentFee)} />}
-                  <div className="flex justify-between text-lg font-bold mt-2">
-                    <span>Total</span>
-                    <span className="tabular">{money(quote.total)}</span>
-                  </div>
-                </section>
-              </>
-            )}
+            <section className="card p-4 flex flex-col gap-1 text-sm">
+              <div className="flex justify-between items-center mb-2">
+                <h2 className="font-semibold text-base">Your Cart</h2>
+                <button onClick={() => go('items')} className="text-jdred">
+                  Edit
+                </button>
+              </div>
+              {cartItems.map((i) => (
+                <Row key={i.sku} label={`${i.qty} × ${i.tag}`} value={money(i.price * i.qty)} />
+              ))}
+              <div className="border-t border-line my-2" />
+              <Row label="Items" value={money(quote.subtotal)} />
+              <Row label="Delivery" value={quote.deliveryFee === 0 ? 'Free' : money(quote.deliveryFee)} />
+              {quote.paymentFee > 0 && <Row label={`${method} Fee`} value={money(quote.paymentFee)} />}
+              <div className="flex justify-between text-lg font-bold mt-2">
+                <span>Total</span>
+                <span className="tabular">{money(quote.total)}</span>
+              </div>
+            </section>
           </div>
         )}
       </main>
@@ -392,9 +470,9 @@ export default function OrderForm() {
       <div className="fixed bottom-0 inset-x-0 bg-ink border-t border-line z-30">
         <div className="max-w-2xl mx-auto px-4 py-3">
           {error && <p className="text-sm text-jdred mb-2">{error}</p>}
-          {step === 'items' ? (
+          {step === 'items' && (
             <button
-              onClick={goDelivery}
+              onClick={() => go('delivery')}
               disabled={unitCount === 0}
               className="w-full bg-jdred text-white rounded-full py-3 px-5 font-semibold disabled:opacity-40 flex items-center justify-between"
             >
@@ -402,7 +480,17 @@ export default function OrderForm() {
               <span>{unitCount === 0 ? 'Add Items To Continue' : 'Checkout'}</span>
               <span className="tabular">{unitCount > 0 ? money(quote.subtotal) : ''}</span>
             </button>
-          ) : (
+          )}
+          {step === 'delivery' && (
+            <button
+              onClick={() => go('payment')}
+              disabled={!addressDone}
+              className="w-full bg-jdred text-white rounded-full py-3 font-semibold disabled:opacity-40"
+            >
+              {addressDone ? 'Continue To Payment' : `Need ${missing.join(', ')}`}
+            </button>
+          )}
+          {step === 'payment' && (
             <button
               onClick={submit}
               disabled={!canSubmit}
@@ -410,8 +498,6 @@ export default function OrderForm() {
             >
               {submitting
                 ? 'Placing Order...'
-                : !addressDone
-                ? 'Enter Your Address'
                 : !method
                 ? 'Choose Payment'
                 : `Confirm Order · ${money(quote.total)}`}
@@ -423,17 +509,46 @@ export default function OrderForm() {
   );
 }
 
-function ProductImage({ src, alt }: { src: string | null; alt: string }) {
+function ProductImage({ src, alt, dim }: { src: string | null; alt: string; dim?: boolean }) {
   if (!src) {
     return (
-      <div className="aspect-square bg-paper flex items-center justify-center text-4xl font-bold">
+      <div className={`aspect-square bg-paper flex items-center justify-center text-4xl font-bold ${dim ? 'opacity-40' : ''}`}>
         <span className="text-jdred/60">J</span>
         <span className="text-jdgreen/60">D</span>
       </div>
     );
   }
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt={alt} loading="lazy" className="aspect-square w-full object-cover bg-paper" />;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      className={`aspect-square w-full object-cover bg-paper ${dim ? 'grayscale opacity-40' : ''}`}
+    />
+  );
+}
+
+function Badge({ children, className }: { children: React.ReactNode; className: string }) {
+  return (
+    <span className={`absolute top-2 left-2 text-[10px] font-bold tracking-widest px-2 py-1 rounded ${className}`}>
+      {children}
+    </span>
+  );
+}
+
+function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      aria-pressed={active}
+      className={`shrink-0 px-4 py-1.5 rounded-full text-sm font-medium border ${
+        active ? 'bg-jdred border-jdred text-white' : 'border-line text-slate hover:text-white'
+      }`}
+    >
+      {children}
+    </button>
+  );
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {

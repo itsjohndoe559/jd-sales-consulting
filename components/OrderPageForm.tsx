@@ -31,16 +31,19 @@ export default function OrderPageForm({
   name,
   tag,
   imageUrl,
+  deal,
   onDone,
 }: {
   sku: string;
   name: string;
   tag: string | null | undefined;
   imageUrl: string | null | undefined;
+  deal: boolean | null | undefined;
   onDone: () => void;
 }) {
   const [tagValue, setTagValue] = useState(tag ?? '');
   const [image, setImage] = useState(imageUrl ?? null);
+  const [isDeal, setIsDeal] = useState(!!deal);
   const [busy, setBusy] = useState<'' | 'tag' | 'photo'>('');
   const [err, setErr] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
@@ -51,7 +54,7 @@ export default function OrderPageForm({
     const res = await fetch('/api/products', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sku, tag: tagValue.trim() || null }),
+      body: JSON.stringify({ sku, tag: tagValue.trim() || null, deal: isDeal }),
     });
     setBusy('');
     if (!res.ok) {
@@ -134,6 +137,10 @@ export default function OrderPageForm({
           placeholder={name}
           className="w-full border border-line rounded px-2 py-1"
         />
+        <label className="flex items-center gap-2 mt-2 text-sm cursor-pointer">
+          <input type="checkbox" checked={isDeal} onChange={(e) => setIsDeal(e.target.checked)} />
+          Show Under Deals
+        </label>
         <div className="flex gap-2 mt-2">
           <button
             onClick={saveTag}

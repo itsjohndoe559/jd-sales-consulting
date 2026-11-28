@@ -5,12 +5,9 @@ export const ORDER_STEPS = ['Items', 'Delivery', 'Payment'] as const;
 export function OrderHeader({ right }: { right?: React.ReactNode }) {
   return (
     <div className="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
-      <div className="flex items-center gap-3">
-        <div className="text-2xl font-bold leading-none">
-          <span className="text-jdred">J</span>
-          <span className="text-jdgreen">D</span>
-        </div>
-        <div className="text-[11px] tracking-wide text-slate">JD SALES &amp; CONSULTING</div>
+      <div className="text-2xl font-bold leading-none" aria-label="JD">
+        <span className="text-jdred">J</span>
+        <span className="text-jdgreen">D</span>
       </div>
       {right}
     </div>

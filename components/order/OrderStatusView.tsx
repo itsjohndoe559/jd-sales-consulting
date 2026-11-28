@@ -6,6 +6,7 @@ import { money, dateTime, BUSINESS_TIMEZONE } from '@/lib/format';
 import { STATUS_LABELS, STATUS_STEPS, type PublicOrder } from '@/lib/orders';
 import { OrderHeader, ProgressBar } from './OrderChrome';
 import PaymentEmblem from './PaymentEmblem';
+import { addOrderToken, removeOrderToken } from '@/lib/orderHistory';
 
 const POLL_MS = 10_000;
 
@@ -13,7 +14,7 @@ const STEP_COPY: Record<string, string> = {
   new: 'We Got Your Order',
   accepted: 'Your Order Is Confirmed',
   on_the_way: 'Johnny Is On The Way',
-  delivered: 'Delivered. Thanks For Ordering!',
+  delivered: 'Thanks For Ordering!',
 };
 
 export default function OrderStatusView({ token }: { token: string }) {
@@ -25,10 +26,14 @@ export default function OrderStatusView({ token }: { token: string }) {
       const res = await fetch(`/api/order/${token}`, { cache: 'no-store' });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        if (res.status === 404) setError('We Could Not Find That Order.');
+        if (res.status === 404) {
+          removeOrderToken(token);
+          setError('We Could Not Find That Order.');
+        }
         return;
       }
       setOrder(data.order);
+      addOrderToken(token);
       setError('');
     } catch {
       // Keep showing the last known status; next poll retries.
@@ -81,7 +86,6 @@ export default function OrderStatusView({ token }: { token: string }) {
     on_the_way: order.on_the_way_at,
     delivered: order.delivered_at,
   };
-  const firstName = order.customer_name.split(' ')[0];
 
   return (
     <Shell>
@@ -89,7 +93,7 @@ export default function OrderStatusView({ token }: { token: string }) {
       <div>
         <div className="text-xs text-slate tracking-wide">ORDER #{order.order_number}</div>
         <h1 className="text-2xl font-bold mt-1">
-          {cancelled ? 'Order Cancelled' : `Thanks, ${firstName}!`}
+          {cancelled ? 'Order Cancelled' : order.status === 'delivered' ? 'Delivered' : 'Thanks For Your Order!'}
         </h1>
         <p className="text-slate mt-1">
           {cancelled
@@ -166,7 +170,7 @@ export default function OrderStatusView({ token }: { token: string }) {
 
       <section className="card p-5 text-sm">
         <h2 className="font-semibold mb-2">Delivering To</h2>
-        <div>{order.customer_name}</div>
+        {order.customer_name && <div>{order.customer_name}</div>}
         <div className="text-slate">
           {order.address_line}, {order.city} {order.zip}
         </div>

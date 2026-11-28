@@ -94,7 +94,7 @@ export default function OrdersClient({ orders }: { orders: Order[] }) {
     <div className="max-w-3xl">
       <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
         <div>
-          <h1 className="text-2xl font-bold">Orders</h1>
+          <h1 className="text-2xl font-bold">Order Admin</h1>
           <p className="text-sm text-slate">
             <a href="/order" target="_blank" className="underline">
               Open Order Page
@@ -144,7 +144,7 @@ export default function OrdersClient({ orders }: { orders: Order[] }) {
 
               <div className="grid sm:grid-cols-2 gap-4 mt-4 text-sm">
                 <div>
-                  <div className="font-medium">{o.customer_name}</div>
+                  {o.customer_name && <div className="font-medium">{o.customer_name}</div>}
                   <a href={`tel:${o.phone}`} className="block text-jdgreen">
                     {formatPhone(o.phone)}
                   </a>

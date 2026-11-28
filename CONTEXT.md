@@ -119,19 +119,22 @@
 
 ## 7. Delivery orders (added 11/28/26)
 
-- **Public `/order` page** (no login), multi-screen with a progress bar (Items / Delivery / Payment):
-  1. **Items:** grid of in-stock products (photo, tag, price, - qty + stepper; silently capped at 10 per item or stock left). Cart icon in header + Checkout bar.
-  2. **Delivery:** "Where Are We Delivering To?" with a dark mini map (Google Maps embed, no API key, cropped to hide Google's overlay card), street / apt / city / ZIP / name / phone / notes, cart summary. Once the address is complete, Payment (emblem tiles) + totals appear below, then Confirm Order.
-  3. Lands on `/order/<token>`, a status screen that polls every 10s and updates as Johnny moves the order along.
-- **Copy rule (Dominic's call):** all customer-facing text is Title Case ("Like This") or ALL CAPS, no filler subtext (no "No fee", no "+$1 fee" under payment options, no "you pay when it arrives").
-- **Product tag + photo:** `products.tag` (name shown on /order, falls back to `name`) and `products.image_url` (public `product-images` bucket). Edited per item via the "Order Page" button on Inventory; photos are resized in the browser to 1000px JPEG before upload (`/api/products/image`). SQL: `supabase/products-order-page.sql`. Order items store the tag too; it's stripped before the sale is written to `transactions`.
-- **Dashboard `/orders` page** (behind login): queue of open orders, oldest first, auto-refreshes every 20s. Buttons: Accept -> I'm on the way -> Delivered + paid, or Cancel. Tap-to-call phone, Google Maps address link, "Copy customer link". New orders email `ORDER_NOTIFY_EMAILS` (falls back to `REPORT_EMAIL_RECIPIENTS`) via Resend.
-- **Table:** `orders` - run `supabase/orders.sql` once in the Supabase SQL Editor (plus `supabase/products-order-page.sql` for tags/photos).
-- **Config lives in `lib/orders.ts`:** delivery zones (Visalia free; $5 / $10 / $20 tiers; unlisted city = no delivery), payment options ($1 fee for Cash App, PayPal, Card), statuses and allowed transitions.
-- **Public surface rules:** middleware exempts only `/order`, `/order/...`, `/api/order`, `/api/order/...` - matched exactly so `/orders` and `/api/orders` stay private. The server recomputes every price/fee/total from the products table. The public menu never exposes cost or real stock counts (availability is capped at 10). Honeypot field + per-phone and global rate limits.
-- **Stock:** available = on hand minus units in open (new/accepted/on the way) orders, so two customers can't both buy the last one.
-- **Accounting:** an order is not a sale until Delivered. Delivering calls `recordSale()` (`lib/sales.ts`, now shared with Add Sale) - transaction + inventory deduction + paid invoice. Card maps to `Square` in transactions. The transaction total stays product-only (every revenue view assumes total = sum of items); delivery + payment fees go on the invoice as `shipping`, so they don't show up in P&L/Reports/Financials revenue.
-- **Not yet built:** Square invoice integration (Phase 2) - generate/send a Square invoice on "Accept" or "On the way", mark paid via Square webhook. Customer text-message updates.
+- **Public `/order` page** (no login), 3 screens with a progress bar (Items / Delivery / Payment). Header is just the JD logo + cart icon.
+  1. **Items:** "Your Orders (n)" dropdown (this device's past orders, from localStorage `jd-orders`), "Pick Your Items" + search button, filter chips Deals / $25 / $30 / $35 / $40 (exact price), product grid (photo, tag, price, - qty + stepper silently capped at 10 or stock left). DEAL badge on deal items; sold-out items sorted last, greyed, SOLD OUT badge. Checkout bar with cart icon.
+  2. **Delivery:** "Where Are We Delivering To?" with a dark mini map (Google Maps embed, no API key, cropped to hide Google's overlay card). Fields in order: City + ZIP, Address, Phone, Notes (Optional). No name, no apt field. Disabled button spells out what's missing ("Need City, ZIP, Address, Phone").
+  3. **Payment:** emblem tiles, Delivering To + Your Cart summaries (both with Edit), totals, Confirm Order.
+  Then `/order/<token>`, a status screen that polls every 10s. Phone back button moves between screens (history entries keep Next.js's own state fields, otherwise its router reloads the page).
+- **Copy rule (Dominic's call):** all customer-facing text is Title Case ("Like This") or ALL CAPS, no filler subtext.
+- **Delivery area (set by Dominic, in dropdown order):** Visalia Free, Goshen Free, Farmersville $5, Tulare $5, Exeter $5, Ivanhoe $5, Lemon Cove $10, Dinuba $10, Orosi $10. Nothing else is deliverable. Lives in `DELIVERY_AREAS` in `lib/orders.ts`.
+- **Payments:** Cash, Zelle, Apple Pay free; Cash App, PayPal, Card +$1. Card maps to `Square` in transactions.
+- **Admin page is `/order-adminJD`** (sidebar "Order Admin"), renamed from `/orders` to avoid confusion with `/order`. API stays `/api/orders/[id]`. Queue of open orders, auto-refreshes every 20s; Accept -> I'm On The Way -> Delivered + Paid, or Cancel; tap-to-call, maps link, Copy Customer Link.
+- **New-order email:** `lib/orderEmail.ts` - branded HTML card (big total, payment + delivery chips, Call / Directions buttons, notes callout, items, Open Order Admin button) + plain-text fallback. Goes to `ORDER_NOTIFY_EMAILS` (falls back to `REPORT_EMAIL_RECIPIENTS`).
+- **Product order-page fields:** `products.tag` (name on /order, falls back to `name`), `products.image_url` (public `product-images` bucket), `products.deal` (Deals filter). Edited per item via "Order Page" on Inventory; photos are resized in the browser to 1000px JPEG before upload (`/api/products/image`). Order items store the tag too; it's stripped before the sale is written to `transactions`.
+- **SQL:** `supabase/orders.sql` + `supabase/products-order-page.sql`, both safe to re-run.
+- **Public surface rules:** middleware exempts only `/order`, `/order/...`, `/api/order`, `/api/order/...` - matched exactly so `/order-adminJD` and `/api/orders` stay private. The server recomputes every price/fee/total. The public menu never exposes cost, internal names or real stock counts (availability capped at 10). Honeypot + per-phone and global rate limits. `customer_name` is stored as '' now that the form doesn't ask.
+- **Stock:** available = on hand minus units in open (new/accepted/on the way) orders.
+- **Accounting:** an order is not a sale until Delivered. Delivering calls `recordSale()` (`lib/sales.ts`, shared with Add Sale) - transaction + inventory deduction + paid invoice. Transaction total stays product-only; delivery + payment fees go on the invoice as `shipping`, so they don't show in P&L/Reports/Financials revenue.
+- **Not yet built:** Square invoice integration (generate/send a Square invoice on Accept or On The Way, mark paid via webhook). Customer text-message updates.
 
 ---
 

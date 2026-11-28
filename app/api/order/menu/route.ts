@@ -19,10 +19,13 @@ export async function GET() {
         tag: p.tag?.trim() || p.name,
         image: p.image_url || null,
         price: Number(p.price),
+        deal: !!p.deal,
         available: Math.max(0, Math.min(MAX_QTY_PER_ITEM, available[p.sku] ?? 0)),
       }))
-      .filter((m) => m.available > 0)
-      .sort((a, b) => a.tag.localeCompare(b.tag));
+      // In stock first (A-Z), sold out at the end (A-Z).
+      .sort(
+        (a, b) => Number(b.available > 0) - Number(a.available > 0) || a.tag.localeCompare(b.tag)
+      );
     return NextResponse.json({ menu });
   } catch {
     return NextResponse.json({ error: 'Menu Is Unavailable Right Now.' }, { status: 500 });
