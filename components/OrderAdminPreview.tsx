@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { money, dateTime } from '@/lib/format';
 import { STATUS_LABELS, type Order } from '@/lib/orders';
+import StoreStatusToggle from './StoreStatusToggle';
 
 const STATUS_CHIP: Record<string, string> = {
   new: 'bg-jdred text-white',
@@ -58,8 +59,13 @@ export default function OrderAdminPreview({ initial }: { initial: Order[] | null
       <div className="flex flex-wrap items-stretch gap-4">
         <div className="min-w-[110px]">
           <div className="text-[11px] tracking-wide text-slate uppercase">Open Orders</div>
-          <div className="text-3xl font-bold mt-1 tabular">{orders.length}</div>
-          {newCount > 0 && <div className="text-xs text-jdred mt-1">{newCount} New</div>}
+          <div className="flex items-start gap-3 mt-1">
+            <div>
+              <div className="text-3xl font-bold tabular leading-9">{orders.length}</div>
+              {newCount > 0 && <div className="text-xs text-jdred mt-1">{newCount} New</div>}
+            </div>
+            <StoreStatusToggle compact />
+          </div>
         </div>
 
         <div className="flex-1 min-w-[220px] border-t sm:border-t-0 sm:border-l border-line pt-3 sm:pt-0 sm:pl-4">
@@ -83,7 +89,7 @@ export default function OrderAdminPreview({ initial }: { initial: Order[] | null
                 {dateTime(focus.created_at)} · {units} Item{units === 1 ? '' : 's'} · {focus.payment_method}
               </div>
               <div className="text-sm mt-2 truncate">
-                {focus.items.map((i) => `${i.qty}× ${i.name}`).join(', ')}
+                {focus.items.map((i) => `${i.qty}× ${i.flavor ? `${i.name} · ${i.flavor}` : i.name}`).join(', ')}
               </div>
             </>
           ) : (

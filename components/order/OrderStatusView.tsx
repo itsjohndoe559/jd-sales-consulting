@@ -1,14 +1,15 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { money, dateTime, BUSINESS_TIMEZONE } from '@/lib/format';
-import { STATUS_LABELS, STATUS_STEPS, type PublicOrder } from '@/lib/orders';
+import { money, dateTime } from '@/lib/format';
+import { STATUS_LABELS, STATUS_STEPS, itemLabel, type OrderStatus, type PublicOrder } from '@/lib/orders';
 import { OrderHeader, ProgressBar } from './OrderChrome';
 import PaymentEmblem from './PaymentEmblem';
 import { addOrderToken, removeOrderToken } from '@/lib/orderHistory';
 
-const POLL_MS = 10_000;
+const POLL_VISIBLE_MS = 10_000;
+const POLL_HIDDEN_MS = 30_000;
 
 const STEP_COPY: Record<string, string> = {
   new: 'We Got Your Order',
@@ -17,9 +18,60 @@ const STEP_COPY: Record<string, string> = {
   delivered: 'Thanks For Ordering!',
 };
 
+/** Pop-up text for each status change. */
+const ALERTS: Partial<Record<OrderStatus, { title: string; body: string }>> = {
+  accepted: { title: 'Order Accepted', body: 'Your Order Is Confirmed' },
+  on_the_way: { title: 'Johnny Is On The Way!', body: 'Your Order Is Headed To You Now' },
+  delivered: { title: 'Delivered!', body: 'Thanks For Ordering From JD Sales' },
+  cancelled: { title: 'Order Cancelled', body: 'Tap To See Details' },
+};
+
+type AlertState = 'unsupported' | 'default' | 'granted' | 'denied';
+
+function notificationState(): AlertState {
+  if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
+  return Notification.permission as AlertState;
+}
+
+async function showSystemNotification(title: string, body: string, url: string, tag: string) {
+  try {
+    // Android Chrome only allows notifications through a service worker.
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration('/order/');
+      if (reg) {
+        await reg.showNotification(title, { body, tag, data: { url } });
+        return;
+      }
+    }
+    new Notification(title, { body, tag });
+  } catch {}
+}
+
 export default function OrderStatusView({ token }: { token: string }) {
   const [order, setOrder] = useState<PublicOrder | null>(null);
   const [error, setError] = useState('');
+  const [toast, setToast] = useState<{ title: string; body: string; status: OrderStatus } | null>(null);
+  const [alerts, setAlerts] = useState<AlertState>('unsupported');
+  const lastStatus = useRef<OrderStatus | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout>>();
+
+  const notify = useCallback(
+    (o: PublicOrder) => {
+      const a = ALERTS[o.status];
+      if (!a) return;
+      const title = `#${o.order_number} · ${a.title}`;
+      setToast({ title: a.title, body: a.body, status: o.status });
+      clearTimeout(toastTimer.current);
+      toastTimer.current = setTimeout(() => setToast(null), 7000);
+      try {
+        navigator.vibrate?.([120, 60, 120]);
+      } catch {}
+      if (notificationState() === 'granted' && document.visibilityState !== 'visible') {
+        showSystemNotification(title, a.body, `/order/${token}`, `jd-order-${token}`);
+      }
+    },
+    [token]
+  );
 
   const load = useCallback(async () => {
     try {
@@ -32,51 +84,84 @@ export default function OrderStatusView({ token }: { token: string }) {
         }
         return;
       }
-      setOrder(data.order);
+      const next = data.order as PublicOrder;
+      if (lastStatus.current && lastStatus.current !== next.status) notify(next);
+      lastStatus.current = next.status;
+      setOrder(next);
       addOrderToken(token);
       setError('');
     } catch {
       // Keep showing the last known status; next poll retries.
     }
-  }, [token]);
+  }, [token, notify]);
 
   const finished = order?.status === 'delivered' || order?.status === 'cancelled';
 
   useEffect(() => {
     load();
+    setAlerts(notificationState());
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/order/sw.js', { scope: '/order/' }).catch(() => {});
+    }
+    return () => clearTimeout(toastTimer.current);
   }, [load]);
 
-  // Live updates: poll while the order is still open and the tab is
-  // visible, and refresh right away when the customer comes back to it.
+  // Live updates: fast while the page is on screen, slower in the background
+  // (so a phone notification can still fire), and right away on return.
   useEffect(() => {
     if (finished) return;
-    const id = setInterval(() => {
-      if (document.visibilityState === 'visible') load();
-    }, POLL_MS);
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = async () => {
+      await load();
+      timer = setTimeout(tick, document.visibilityState === 'visible' ? POLL_VISIBLE_MS : POLL_HIDDEN_MS);
+    };
+    timer = setTimeout(tick, POLL_VISIBLE_MS);
     const onVisible = () => {
       if (document.visibilityState === 'visible') load();
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
-      clearInterval(id);
+      clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [finished, load]);
 
+  async function enableAlerts() {
+    try {
+      const p = await Notification.requestPermission();
+      setAlerts(p as AlertState);
+      if (p === 'granted' && order) {
+        showSystemNotification(`#${order.order_number} · Alerts On`, "We'll Let You Know When Your Order Updates", `/order/${token}`, `jd-order-${token}`);
+      }
+    } catch {
+      setAlerts(notificationState());
+    }
+  }
+
   if (error) {
     return (
       <Shell>
-      <div className="card p-6 text-center">
-        <p className="mb-4">{error}</p>
-        <Link href="/order" className="text-jdred underline">
-          Place A New Order
-        </Link>
-      </div>
+        <div className="card p-6 text-center">
+          <p className="mb-4">{error}</p>
+          <Link href="/order" className="text-jdred underline">
+            Place A New Order
+          </Link>
+        </div>
       </Shell>
     );
   }
 
-  if (!order) return <Shell><p className="text-slate">Loading...</p></Shell>;
+  if (!order) {
+    return (
+      <Shell>
+        <div className="animate-pulse flex flex-col gap-4">
+          <div className="h-4 w-24 rounded bg-paper" />
+          <div className="h-8 w-56 rounded bg-paper" />
+          <div className="h-48 rounded-card bg-paper" />
+        </div>
+      </Shell>
+    );
+  }
 
   const cancelled = order.status === 'cancelled';
   const currentIdx = STATUS_STEPS.indexOf(order.status);
@@ -86,104 +171,143 @@ export default function OrderStatusView({ token }: { token: string }) {
     on_the_way: order.on_the_way_at,
     delivered: order.delivered_at,
   };
+  const firstName = order.customer_name.trim().split(' ')[0];
 
   return (
     <Shell>
-    <div className="flex flex-col gap-6">
-      <div>
-        <div className="text-xs text-slate tracking-wide">ORDER #{order.order_number}</div>
-        <h1 className="text-2xl font-bold mt-1">
-          {cancelled
-            ? 'Order Cancelled'
-            : order.customer_name.trim()
-            ? `Thanks, ${order.customer_name.trim().split(' ')[0]}!`
-            : 'Thanks For Your Order!'}
-        </h1>
-        <p className="text-slate mt-1">
-          {cancelled
-            ? order.cancel_reason || 'Text Us If You Have Questions.'
-            : STEP_COPY[order.status]}
-        </p>
-      </div>
-
-      {!cancelled && (
-        <section className="card p-5" aria-live="polite">
-          <ol className="flex flex-col">
-            {STATUS_STEPS.map((s, idx) => {
-              const done = idx <= currentIdx;
-              const current = idx === currentIdx && !finished;
-              const last = idx === STATUS_STEPS.length - 1;
-              return (
-                <li key={s} className="flex gap-3">
-                  <div className="flex flex-col items-center">
-                    <span
-                      className={`w-4 h-4 rounded-full border-2 mt-0.5 ${
-                        done ? 'bg-jdgreen border-jdgreen' : 'border-line'
-                      } ${current ? 'animate-pulse' : ''}`}
-                    />
-                    {!last && <span className={`w-0.5 flex-1 min-h-[28px] ${idx < currentIdx ? 'bg-jdgreen' : 'bg-line'}`} />}
-                  </div>
-                  <div className={`pb-5 ${done ? '' : 'text-slate'}`}>
-                    <div className="font-medium">{STATUS_LABELS[s]}</div>
-                    {done && stepTimes[s] && (
-                      <div className="text-xs text-slate">{dateTime(stepTimes[s] as string)}</div>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        </section>
+      {toast && (
+        <div className="fixed top-3 inset-x-0 z-50 px-4 flex justify-center pointer-events-none">
+          <button
+            onClick={() => setToast(null)}
+            className="pointer-events-auto w-full max-w-md card shadow-2xl px-4 py-3 flex items-center gap-3 text-left animate-[toastIn_.25s_ease-out]"
+            // .card sets the border shorthand, so the accent edge goes inline.
+            style={{ borderLeft: `4px solid ${toast.status === 'cancelled' ? '#C8202F' : '#1FAE74'}` }}
+            role="status"
+          >
+            <span
+              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                toast.status === 'cancelled' ? 'bg-jdred/20 text-jdred' : 'bg-jdgreen/20 text-jdgreen'
+              }`}
+              aria-hidden="true"
+            >
+              {toast.status === 'on_the_way' ? '🚗' : toast.status === 'cancelled' ? '✕' : '✓'}
+            </span>
+            <span className="min-w-0">
+              <span className="block font-bold">{toast.title}</span>
+              <span className="block text-sm text-slate">{toast.body}</span>
+            </span>
+          </button>
+        </div>
       )}
 
-      <section className="card p-5 flex flex-col gap-1 text-sm">
-        <h2 className="font-semibold mb-2">Payment</h2>
-        <div className="flex items-center gap-3">
-          <PaymentEmblem method={order.payment_method} size={32} />
-          <span className="font-medium">{order.payment_method}</span>
+      <div className="flex flex-col gap-5">
+        <div>
+          <div className="text-xs text-slate tracking-widest">ORDER #{order.order_number}</div>
+          <h1 className="text-2xl font-bold mt-1">
+            {cancelled ? 'Order Cancelled' : firstName ? `Thanks, ${firstName}!` : 'Thanks For Your Order!'}
+          </h1>
+          <p className="text-slate mt-1">
+            {cancelled ? order.cancel_reason || 'Text Us If You Have Questions.' : STEP_COPY[order.status]}
+          </p>
         </div>
-        <div className="border-t border-line my-2" />
-        {order.items.map((i) => (
-          <div key={i.sku} className="flex justify-between gap-3">
-            <span className="text-slate">
-              {i.qty} × {i.tag || i.name}
+
+        {!finished && alerts === 'default' && (
+          <button
+            onClick={enableAlerts}
+            className="card px-4 py-3 flex items-center gap-3 text-left hover:border-slate transition-colors"
+          >
+            <span className="w-9 h-9 rounded-full bg-jdred/15 text-jdred flex items-center justify-center shrink-0" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+              </svg>
             </span>
-            <span className="tabular">{money(i.price * i.qty)}</span>
-          </div>
-        ))}
-        <div className="border-t border-line my-2" />
-        <div className="flex justify-between">
-          <span className="text-slate">Items</span>
-          <span className="tabular">{money(order.subtotal)}</span>
-        </div>
-        <div className="flex justify-between">
-          <span className="text-slate">Delivery</span>
-          <span className="tabular">{order.delivery_fee ? money(order.delivery_fee) : 'Free'}</span>
-        </div>
-        {order.payment_fee > 0 && (
-          <div className="flex justify-between">
-            <span className="text-slate">{order.payment_method} Fee</span>
-            <span className="tabular">{money(order.payment_fee)}</span>
+            <span className="flex-1 font-semibold">Turn On Order Alerts</span>
+            <span className="text-jdred text-sm font-bold">ON</span>
+          </button>
+        )}
+        {!finished && alerts === 'granted' && (
+          <div className="text-xs text-jdgreen tracking-widest flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-jdgreen animate-pulse" /> ALERTS ON
           </div>
         )}
-        <div className="flex justify-between text-lg font-bold mt-2">
-          <span>Total</span>
-          <span className="tabular">{money(order.total)}</span>
-        </div>
-      </section>
 
-      <section className="card p-5 text-sm">
-        <h2 className="font-semibold mb-2">Delivering To</h2>
-        {order.customer_name && <div>{order.customer_name}</div>}
-        <div className="text-slate">
-          {order.address_line}, {order.city}{order.zip ? ` ${order.zip}` : ''}
-        </div>
-      </section>
+        {!cancelled && (
+          <section className="card p-5" aria-live="polite">
+            <ol className="flex flex-col">
+              {STATUS_STEPS.map((s, idx) => {
+                const done = idx <= currentIdx;
+                const current = idx === currentIdx && !finished;
+                const last = idx === STATUS_STEPS.length - 1;
+                return (
+                  <li key={s} className="flex gap-3">
+                    <div className="flex flex-col items-center">
+                      <span
+                        className={`w-4 h-4 rounded-full border-2 mt-0.5 ${done ? 'bg-jdgreen border-jdgreen' : 'border-line'} ${
+                          current ? 'ring-4 ring-jdgreen/20' : ''
+                        }`}
+                      />
+                      {!last && <span className={`w-0.5 flex-1 min-h-[28px] ${idx < currentIdx ? 'bg-jdgreen' : 'bg-line'}`} />}
+                    </div>
+                    <div className={`pb-5 ${done ? '' : 'text-slate'}`}>
+                      <div className={`font-medium ${current ? 'text-white' : ''}`}>{STATUS_LABELS[s]}</div>
+                      {done && stepTimes[s] && <div className="text-xs text-slate">{dateTime(stepTimes[s] as string)}</div>}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        )}
 
-      <Link href="/order" className="text-center text-sm text-slate underline">
-        Place Another Order
-      </Link>
-    </div>
+        <section className="card p-5 flex flex-col gap-1 text-sm">
+          <div className="flex items-center gap-3 mb-1">
+            <PaymentEmblem method={order.payment_method} size={32} />
+            <span className="font-semibold">{order.payment_method}</span>
+          </div>
+          <div className="border-t border-line my-2" />
+          {order.items.map((i) => (
+            <div key={`${i.sku}::${i.flavor ?? ''}`} className="flex justify-between gap-3">
+              <span className="text-slate">
+                {i.qty} × {itemLabel(i)}
+              </span>
+              <span className="tabular">{money(i.price * i.qty)}</span>
+            </div>
+          ))}
+          <div className="border-t border-line my-2" />
+          <div className="flex justify-between">
+            <span className="text-slate">Items</span>
+            <span className="tabular">{money(order.subtotal)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate">Delivery</span>
+            <span className="tabular">{order.delivery_fee ? money(order.delivery_fee) : 'Free'}</span>
+          </div>
+          {order.payment_fee > 0 && (
+            <div className="flex justify-between">
+              <span className="text-slate">{order.payment_method} Fee</span>
+              <span className="tabular">{money(order.payment_fee)}</span>
+            </div>
+          )}
+          <div className="flex justify-between text-lg font-bold mt-2">
+            <span>Total</span>
+            <span className="tabular">{money(order.total)}</span>
+          </div>
+        </section>
+
+        <section className="card p-5 text-sm">
+          <h2 className="font-semibold mb-2">Delivering To</h2>
+          {order.customer_name && <div>{order.customer_name}</div>}
+          <div className="text-slate">
+            {order.address_line}, {order.city}
+            {order.zip ? ` ${order.zip}` : ''}
+          </div>
+        </section>
+
+        <Link href="/order" className="text-center text-sm text-slate underline">
+          Place Another Order
+        </Link>
+      </div>
     </Shell>
   );
 }
@@ -191,7 +315,7 @@ export default function OrderStatusView({ token }: { token: string }) {
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <div className="sticky top-0 z-30 bg-ink border-b border-line">
+      <div className="sticky top-0 z-30 bg-ink/95 backdrop-blur border-b border-line">
         <OrderHeader />
         <ProgressBar step={2} full />
       </div>

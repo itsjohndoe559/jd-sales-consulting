@@ -3,6 +3,7 @@
 // table; the browser's copy is only for showing the customer a live total.
 
 import type { LineItem, PaymentMethod } from './types';
+import { BUSINESS_TIMEZONE, businessDateStr, addDaysToDateStr } from './format';
 
 // ---------------------------------------------------------------------------
 // Payment options
@@ -100,7 +101,7 @@ export const STATUS_TIMESTAMP: Partial<Record<OrderStatus, keyof Order>> = {
 // ---------------------------------------------------------------------------
 
 /** Order line item - a LineItem plus the customer-facing tag it was ordered under. */
-export type OrderItem = LineItem & { tag?: string };
+export type OrderItem = LineItem & { tag?: string; flavor?: string };
 
 export type Order = {
   id: string;
@@ -196,4 +197,64 @@ export function normalizeContact(raw: string): string | null {
 
 export function isPhoneContact(v: string) {
   return /^\d{10}$/.test(v);
+}
+
+// ---------------------------------------------------------------------------
+// Flavors (different styles of the same item - one SKU, shared stock)
+// ---------------------------------------------------------------------------
+
+/** products.flavors is one flavor per line. */
+export function parseFlavors(text: string | null | undefined): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const line of (text ?? '').split(/\r?\n/)) {
+    const f = line.trim().replace(/\s+/g, ' ').slice(0, 40);
+    if (f && !seen.has(f.toLowerCase())) {
+      seen.add(f.toLowerCase());
+      out.push(f);
+    }
+  }
+  return out.slice(0, 40);
+}
+
+/** Cart key for one SKU + flavor line. */
+export function cartKey(sku: string, flavor?: string | null) {
+  return flavor ? `${sku}::${flavor}` : sku;
+}
+
+export function itemLabel(i: { tag?: string; name: string; flavor?: string }) {
+  const base = i.tag || i.name;
+  return i.flavor ? `${base} · ${i.flavor}` : base;
+}
+
+/**
+ * Transactions/invoices keep one plain LineItem per SKU, so flavor lines
+ * for the same SKU are merged (flavor detail stays on the order).
+ */
+export function mergeForSale(items: OrderItem[]): LineItem[] {
+  const by = new Map<string, LineItem>();
+  for (const i of items) {
+    const cur = by.get(i.sku);
+    if (cur) cur.qty += i.qty;
+    else by.set(i.sku, { sku: i.sku, name: i.name, price: i.price, qty: i.qty });
+  }
+  return Array.from(by.values());
+}
+
+// ---------------------------------------------------------------------------
+// Store open / closed (store_status table, one row)
+// ---------------------------------------------------------------------------
+
+export type StoreStatus = { isOpen: boolean; backAt: string | null };
+
+/** "Today At 4:00 PM", "Tomorrow At 10:00 AM", "Sat, Nov 30 At 2:00 PM" (Pacific). */
+export function formatBackAt(iso: string) {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: BUSINESS_TIMEZONE });
+  const day = businessDateStr(iso);
+  const today = businessDateStr(new Date().toISOString());
+  if (day === today) return `Today At ${time}`;
+  if (day === addDaysToDateStr(today, 1)) return `Tomorrow At ${time}`;
+  const date = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: BUSINESS_TIMEZONE });
+  return `${date} At ${time}`;
 }

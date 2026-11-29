@@ -15,11 +15,14 @@ export async function getAvailable(): Promise<Record<string, number>> {
   const sb = supabaseServer();
   const [onHand, open] = await Promise.all([
     getOnHand(),
+    // Orders already logged as a sale (On The Way) are in on-hand already,
+    // so only open orders without a transaction still hold stock.
     fetchAll<{ items: LineItem[] }>((from, to) =>
       sb
         .from('orders')
         .select('items')
         .in('status', OPEN_STATUSES)
+        .is('transaction_id', null)
         .order('id', { ascending: true })
         .range(from, to)
     ),

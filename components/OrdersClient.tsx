@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { money, dateTime } from '@/lib/format';
+import StoreStatusToggle from './StoreStatusToggle';
 import {
   OPEN_STATUSES,
   STATUS_LABELS,
@@ -27,7 +28,7 @@ const STATUS_CHIP: Record<OrderStatus, string> = {
 const NEXT_STEP: Partial<Record<OrderStatus, { action: OrderAction; label: string }>> = {
   new: { action: 'accept', label: 'Accept Order' },
   accepted: { action: 'on_the_way', label: "I'm On The Way" },
-  on_the_way: { action: 'delivered', label: 'Delivered + Paid' },
+  on_the_way: { action: 'delivered', label: 'Delivered' },
 };
 
 export default function OrdersClient({ orders }: { orders: Order[] }) {
@@ -60,9 +61,19 @@ export default function OrdersClient({ orders }: { orders: Order[] }) {
       if (r === null) return;
       reason = r;
     }
-    if (action === 'delivered') {
+    // The sale is logged the first time an order goes On The Way (or straight
+    // to Delivered), so confirm whichever step does it.
+    if ((action === 'on_the_way' || action === 'delivered') && !order.transaction_id) {
       const ok = window.confirm(
-        `Mark #${order.order_number} delivered and paid (${money(Number(order.total))} via ${order.payment_method})?\n\nThis logs the sale and takes the items out of inventory.`
+        `${action === 'on_the_way' ? 'Mark' : 'Deliver'} #${order.order_number} ${
+          action === 'on_the_way' ? 'On The Way' : 'Now'
+        }? (${money(Number(order.total))} via ${order.payment_method})\n\nThis logs the sale and takes the items out of inventory.`
+      );
+      if (!ok) return;
+    }
+    if (action === 'cancel' && order.transaction_id) {
+      const ok = window.confirm(
+        `#${order.order_number} was already logged as a sale.\n\nCancelling voids that sale and puts the items back in inventory.`
       );
       if (!ok) return;
     }
@@ -82,8 +93,8 @@ export default function OrdersClient({ orders }: { orders: Order[] }) {
 
   async function remove(order: Order) {
     const msg =
-      order.status === 'delivered'
-        ? `Delete order #${order.order_number}?\n\nThis only removes the order. The sale stays in Transactions - void it there if it should go too.`
+      order.transaction_id
+        ? `Delete order #${order.order_number}?\n\nThis only removes the order. The sale stays in Transactions - void it there (or Cancel this order instead) if it should go too.`
         : `Delete order #${order.order_number}? This can't be undone.`;
     if (!window.confirm(msg)) return;
     setBusy(order.id);
@@ -117,6 +128,9 @@ export default function OrdersClient({ orders }: { orders: Order[] }) {
               Open Order Page
             </a>
           </p>
+          <div className="mt-3">
+            <StoreStatusToggle />
+          </div>
         </div>
         <div className="flex gap-1 bg-paper rounded-full p-1 text-sm">
           {(['open', 'done'] as const).map((t) => (
@@ -182,9 +196,11 @@ export default function OrdersClient({ orders }: { orders: Order[] }) {
                 </div>
                 <div>
                   {o.items.map((i) => (
-                    <div key={i.sku} className="flex justify-between gap-2">
+                    <div key={`${i.sku}::${i.flavor ?? ''}`} className="flex justify-between gap-2">
                       <span>
-                        {i.qty} × {i.name} <span className="text-slate">({i.sku})</span>
+                        {i.qty} × {i.name}
+                        {i.flavor && <span className="font-semibold"> · {i.flavor}</span>}{' '}
+                        <span className="text-slate">({i.sku})</span>
                       </span>
                       <span className="tabular">{money(i.price * i.qty)}</span>
                     </div>
@@ -219,7 +235,7 @@ export default function OrdersClient({ orders }: { orders: Order[] }) {
                     disabled={busy === o.id}
                     className="border border-line rounded-full px-4 py-2 text-sm"
                   >
-                    Delivered + Paid
+                    Delivered
                   </button>
                 )}
                 {OPEN_STATUSES.includes(o.status) && (

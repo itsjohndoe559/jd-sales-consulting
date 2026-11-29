@@ -36,6 +36,7 @@ export default function OrderPageForm({
   showOnOrder,
   category,
   categories,
+  flavors,
   onDone,
 }: {
   sku: string;
@@ -47,6 +48,7 @@ export default function OrderPageForm({
   showOnOrder: boolean | null | undefined;
   category: number | null | undefined;
   categories: string[];
+  flavors: string | null | undefined;
   onDone: () => void;
 }) {
   const [tagValue, setTagValue] = useState(tag ?? '');
@@ -55,6 +57,7 @@ export default function OrderPageForm({
   const [oldPriceValue, setOldPriceValue] = useState(oldPrice != null ? String(oldPrice) : '');
   const [shown, setShown] = useState(showOnOrder !== false);
   const [cat, setCat] = useState<number | null>(category ?? null);
+  const [flavorText, setFlavorText] = useState(flavors ?? '');
   const [busy, setBusy] = useState<'' | 'tag' | 'photo'>('');
   const [err, setErr] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
@@ -72,6 +75,7 @@ export default function OrderPageForm({
         old_price: oldPriceValue.trim() === '' ? null : Number(oldPriceValue),
         show_on_order: shown,
         category: cat,
+        flavors: flavorText,
       }),
     });
     setBusy('');
@@ -190,6 +194,16 @@ export default function OrderPageForm({
               </option>
             ))}
           </select>
+        </div>
+        <div className="mt-3">
+          <div className="text-xs text-slate mb-1">Flavors (One Per Line)</div>
+          <textarea
+            value={flavorText}
+            onChange={(e) => setFlavorText(e.target.value)}
+            rows={4}
+            placeholder={'Black\nWhite\nRed'}
+            className="w-full border border-line rounded px-2 py-1 text-sm"
+          />
         </div>
         <div className="flex gap-2 mt-3">
           <button

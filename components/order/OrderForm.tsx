@@ -1,24 +1,28 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { money } from '@/lib/format';
 import { rankBySkuThenName } from '@/lib/search';
 import { addOrderToken } from '@/lib/orderHistory';
 import {
+  CATEGORY_SLOTS,
+  DEFAULT_CATEGORY_NAMES,
   DELIVERY_CITIES,
   MAX_QTY_PER_ITEM,
   ORDER_PAYMENT_OPTIONS,
-  CATEGORY_SLOTS,
-  DEFAULT_CATEGORY_NAMES,
+  cartKey,
+  formatBackAt,
   normalizeContact,
   quoteOrder,
   type OrderPaymentMethod,
+  type StoreStatus,
 } from '@/lib/orders';
 import { CartIcon, OrderHeader, ProgressBar } from './OrderChrome';
 import PaymentEmblem from './PaymentEmblem';
 import MiniMap from './MiniMap';
 import PastOrders from './PastOrders';
+import { Chip, Field, Modal, OpenSign, Price, ProductImage, Row, Sheet, Stepper } from './OrderUI';
 
 type MenuItem = {
   sku: string;
@@ -28,6 +32,7 @@ type MenuItem = {
   deal: boolean;
   oldPrice: number | null;
   category: number | null;
+  flavors: string[];
   available: number;
 };
 type Step = 'items' | 'delivery' | 'payment';
@@ -35,14 +40,18 @@ type Filter = 'deals' | number | null; // number = category slot
 type Sort = 'az' | 'asc' | 'desc';
 const NEXT_SORT: Record<Sort, Sort> = { az: 'asc', asc: 'desc', desc: 'az' };
 
+/** One cart line = one SKU + flavor. */
+type CartLine = { key: string; item: MenuItem; flavor: string; qty: number };
+
 const DRAFT_KEY = 'jd-order-draft';
 const STEP_INDEX: Record<Step, number> = { items: 0, delivery: 1, payment: 2 };
+const MENU_REFRESH_MS = 60_000;
 
 const inputCls =
   'w-full bg-paper border border-line rounded-lg px-3 py-3 text-base focus:outline-none focus:border-slate';
 
 type Draft = {
-  cart: Record<string, number>;
+  cart: Record<string, number>; // cartKey(sku, flavor) -> qty
   city: string;
   name: string;
   street: string;
@@ -52,17 +61,51 @@ type Draft = {
 
 const EMPTY_DRAFT: Draft = { cart: {}, name: '', city: '', street: '', phone: '', notes: '' };
 
+function splitKey(key: string) {
+  const i = key.indexOf('::');
+  return i === -1 ? { sku: key, flavor: '' } : { sku: key.slice(0, i), flavor: key.slice(i + 2) };
+}
+
+/** Max units of one SKU (all flavors together). */
+function capFor(item: MenuItem) {
+  return Math.min(item.available, MAX_QTY_PER_ITEM);
+}
+
+/** Keep only cart lines that still exist, and fit each SKU under its cap. */
+function sanitizeCart(cart: Record<string, number>, menu: MenuItem[]) {
+  const bySku = new Map(menu.map((m) => [m.sku, m]));
+  const used = new Map<string, number>();
+  const out: Record<string, number> = {};
+  for (const [key, raw] of Object.entries(cart)) {
+    const { sku, flavor } = splitKey(key);
+    const m = bySku.get(sku);
+    if (!m) continue;
+    if (m.flavors.length ? !m.flavors.includes(flavor) : flavor !== '') continue;
+    const room = capFor(m) - (used.get(sku) ?? 0);
+    const q = Math.min(Math.floor(raw) || 0, room);
+    if (q > 0) {
+      out[key] = q;
+      used.set(sku, (used.get(sku) ?? 0) + q);
+    }
+  }
+  return out;
+}
+
 export default function OrderForm() {
   const router = useRouter();
   const [step, setStep] = useState<Step>('items');
   const [menu, setMenu] = useState<MenuItem[] | null>(null);
   const [menuError, setMenuError] = useState('');
+  const [store, setStore] = useState<StoreStatus>({ isOpen: true, backAt: null });
   const [d, setD] = useState<Draft>(EMPTY_DRAFT);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>(null);
   const [sort, setSort] = useState<Sort>('az');
   const [categories, setCategories] = useState<string[]>(DEFAULT_CATEGORY_NAMES);
+  const [flavorSku, setFlavorSku] = useState<string | null>(null);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [closedOpen, setClosedOpen] = useState(false);
   const [website, setWebsite] = useState(''); // honeypot
   const [method, setMethod] = useState<OrderPaymentMethod | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -72,6 +115,16 @@ export default function OrderForm() {
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((prev) => ({ ...prev, [k]: v }));
 
+  const applyMenu = useCallback((res: { menu?: MenuItem[]; categories?: string[]; store?: StoreStatus }) => {
+    if (!res.menu) return false;
+    const items = res.menu.map((m) => ({ ...m, flavors: Array.isArray(m.flavors) ? m.flavors : [] }));
+    setMenu(items);
+    if (Array.isArray(res.categories) && res.categories.length === 3) setCategories(res.categories);
+    if (res.store) setStore(res.store);
+    setD((prev) => ({ ...prev, cart: sanitizeCart(prev.cart, items) }));
+    return true;
+  }, []);
+
   // Load menu + any saved draft (survives a refresh mid-order).
   useEffect(() => {
     let draft = EMPTY_DRAFT;
@@ -79,28 +132,26 @@ export default function OrderForm() {
       const raw = sessionStorage.getItem(DRAFT_KEY);
       if (raw) draft = { ...EMPTY_DRAFT, ...JSON.parse(raw) };
     } catch {}
+    setD(draft);
 
     fetch('/api/order/menu', { cache: 'no-store' })
       .then((r) => r.json())
       .then((res) => {
-        if (!res.menu) {
-          setMenuError(res.error ?? 'Menu Is Unavailable Right Now.');
-          return;
-        }
-        const items: MenuItem[] = res.menu;
-        // Drop anything from the saved cart that sold out since.
-        const cart: Record<string, number> = {};
-        for (const m of items) {
-          const q = Math.min(draft.cart[m.sku] ?? 0, m.available);
-          if (q > 0) cart[m.sku] = q;
-        }
-        setMenu(items);
-        if (Array.isArray(res.categories) && res.categories.length === 3) setCategories(res.categories);
-        setD({ ...draft, cart });
+        if (!applyMenu(res)) setMenuError(res.error ?? 'Menu Is Unavailable Right Now.');
         loaded.current = true;
       })
       .catch(() => setMenuError('Menu Is Unavailable Right Now.'));
-  }, []);
+
+    // Keep stock + the open/closed sign current while someone browses.
+    const id = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      fetch('/api/order/menu', { cache: 'no-store' })
+        .then((r) => r.json())
+        .then(applyMenu)
+        .catch(() => {});
+    }, MENU_REFRESH_MS);
+    return () => clearInterval(id);
+  }, [applyMenu]);
 
   useEffect(() => {
     if (!loaded.current) return;
@@ -141,12 +192,29 @@ export default function OrderForm() {
     return [...list.filter((m) => m.available > 0), ...list.filter((m) => m.available <= 0)];
   }, [menu, filter, query, sort]);
 
-  const cartItems = useMemo(
-    () => (menu ?? []).filter((m) => d.cart[m.sku]).map((m) => ({ ...m, qty: d.cart[m.sku] })),
-    [menu, d.cart]
+  const cartLines = useMemo<CartLine[]>(() => {
+    if (!menu) return [];
+    const bySku = new Map(menu.map((m) => [m.sku, m]));
+    return Object.entries(d.cart)
+      .map(([key, qty]) => {
+        const { sku, flavor } = splitKey(key);
+        const item = bySku.get(sku);
+        return item ? { key, item, flavor, qty } : null;
+      })
+      .filter((l): l is CartLine => l !== null)
+      .sort((a, b) => a.item.tag.localeCompare(b.item.tag) || a.flavor.localeCompare(b.flavor));
+  }, [menu, d.cart]);
+
+  const skuQty = useCallback(
+    (sku: string) => Object.entries(d.cart).reduce((s, [k, q]) => (splitKey(k).sku === sku ? s + q : s), 0),
+    [d.cart]
   );
-  const unitCount = cartItems.reduce((s, i) => s + i.qty, 0);
-  const quote = quoteOrder(cartItems, d.city, method ?? '');
+  const unitCount = cartLines.reduce((s, l) => s + l.qty, 0);
+  const quote = quoteOrder(
+    cartLines.map((l) => ({ price: l.item.price, qty: l.qty })),
+    d.city,
+    method ?? ''
+  );
 
   // What's still missing on the Delivery screen, in the order the fields appear.
   const missing: string[] = [];
@@ -155,21 +223,28 @@ export default function OrderForm() {
   if (d.street.trim().length < 4) missing.push('Address');
   if (!normalizeContact(d.phone)) missing.push('Phone / IG / Snap');
   const addressDone = missing.length === 0;
-  const canSubmit = unitCount > 0 && addressDone && !!method && !submitting;
+  const canSubmit = store.isOpen && unitCount > 0 && addressDone && !!method && !submitting;
+  const backText = store.backAt ? `Back ${formatBackAt(store.backAt)}` : 'Back Soon';
 
-  function setQty(item: MenuItem, qty: number) {
-    const cap = Math.min(item.available, MAX_QTY_PER_ITEM);
-    const q = Math.max(0, Math.min(cap, qty));
+  /** Set one SKU + flavor line, keeping the SKU's total under its cap. */
+  function setLine(item: MenuItem, flavor: string, qty: number) {
     setD((prev) => {
+      const key = cartKey(item.sku, flavor);
+      const others = Object.entries(prev.cart).reduce(
+        (s, [k, q]) => (k !== key && splitKey(k).sku === item.sku ? s + q : s),
+        0
+      );
+      const q = Math.max(0, Math.min(capFor(item) - others, qty));
       const cart = { ...prev.cart };
-      if (q === 0) delete cart[item.sku];
-      else cart[item.sku] = q;
+      if (q === 0) delete cart[key];
+      else cart[key] = q;
       return { ...prev, cart };
     });
   }
 
   function go(next: Step) {
     if (next === step) return;
+    setCartOpen(false);
     if (STEP_INDEX[next] > STEP_INDEX[step]) {
       window.history.pushState({ ...window.history.state, orderStep: next }, '');
       setStep(next);
@@ -178,6 +253,14 @@ export default function OrderForm() {
       // Going back: use real history so the phone's back button stays in sync.
       window.history.go(STEP_INDEX[next] - STEP_INDEX[step]);
     }
+  }
+
+  function checkout() {
+    if (!store.isOpen) {
+      setClosedOpen(true);
+      return;
+    }
+    if (unitCount > 0) go('delivery');
   }
 
   async function submit() {
@@ -196,7 +279,7 @@ export default function OrderForm() {
           notes: d.notes,
           website,
           payment_method: method,
-          items: cartItems.map((i) => ({ sku: i.sku, qty: i.qty })),
+          items: cartLines.map((l) => ({ sku: l.item.sku, flavor: l.flavor, qty: l.qty })),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -223,16 +306,17 @@ export default function OrderForm() {
       ? `${d.city}, CA`
       : 'Visalia, CA';
 
+  const flavorItem = flavorSku ? menu?.find((m) => m.sku === flavorSku) ?? null : null;
+
   return (
     <>
-      <div className="sticky top-0 z-30 bg-ink border-b border-line">
+      <div className="sticky top-0 z-30 bg-ink/95 backdrop-blur border-b border-line">
         <OrderHeader
           right={
             <button
-              onClick={() => step === 'items' && unitCount > 0 && go('delivery')}
-              disabled={unitCount === 0}
-              aria-label={`Cart, ${unitCount} Items`}
-              className="p-2 text-white disabled:text-slate"
+              onClick={() => setCartOpen(true)}
+              aria-label={`View Cart, ${unitCount} Items`}
+              className={`p-2 ${unitCount ? 'text-white' : 'text-slate'}`}
             >
               <CartIcon count={unitCount} />
             </button>
@@ -246,12 +330,7 @@ export default function OrderForm() {
           <>
             <PastOrders />
 
-            <div className="grid grid-cols-[2.5rem_1fr_2.5rem] items-center gap-2 mb-4">
-              <span aria-hidden="true" />
-              <h1 className="flex items-center justify-center gap-2 min-[380px]:gap-2.5 text-xl min-[380px]:text-2xl font-bold text-center whitespace-nowrap">
-                <MoneyBag />
-                JD Sales Menu
-              </h1>
+            <div className="grid grid-cols-[4.5rem_1fr_4.5rem] items-center gap-1 mb-4">
               <button
                 onClick={() => {
                   setSearchOpen((o) => !o);
@@ -259,7 +338,7 @@ export default function OrderForm() {
                 }}
                 aria-label={searchOpen ? 'Close Search' : 'Search'}
                 aria-expanded={searchOpen}
-                className={`w-10 h-10 rounded-full flex items-center justify-center border ${
+                className={`justify-self-start w-10 h-10 rounded-full flex items-center justify-center border ${
                   searchOpen ? 'border-jdred text-white' : 'border-line text-slate hover:text-white'
                 }`}
               >
@@ -268,6 +347,10 @@ export default function OrderForm() {
                   <path d="M20 20l-3.5-3.5" />
                 </svg>
               </button>
+              <h1 className="text-lg min-[380px]:text-2xl font-bold text-center whitespace-nowrap">JD Sales Menu</h1>
+              <div className="justify-self-end">
+                <OpenSign isOpen={store.isOpen} onClosedClick={() => setClosedOpen(true)} />
+              </div>
             </div>
 
             {searchOpen && (
@@ -292,9 +375,7 @@ export default function OrderForm() {
               ))}
               <button
                 onClick={() => setSort(NEXT_SORT[sort])}
-                aria-label={
-                  sort === 'az' ? 'Sort By Price' : sort === 'asc' ? 'Price Low To High' : 'Price High To Low'
-                }
+                aria-label={sort === 'az' ? 'Sort By Price' : sort === 'asc' ? 'Price Low To High' : 'Price High To Low'}
                 className={`min-w-0 h-9 rounded-full text-[11px] min-[380px]:text-[13px] font-bold border flex items-center justify-center gap-0.5 ${
                   sort === 'az' ? 'border-line text-slate hover:text-white' : 'border-jdred text-white bg-jdred/15'
                 }`}
@@ -305,19 +386,19 @@ export default function OrderForm() {
               </button>
             </div>
 
-            {menuError && <p className="text-sm text-jdred">{menuError}</p>}
-            {!menu && !menuError && <p className="text-sm text-slate">Loading...</p>}
-            {menu && visibleMenu.length === 0 && <p className="text-slate">No Items Match</p>}
+            {menuError && <p className="text-sm text-jdred text-center">{menuError}</p>}
+            {!menu && !menuError && <MenuSkeleton />}
+            {menu && visibleMenu.length === 0 && <p className="text-slate text-center py-8">No Items Match</p>}
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {visibleMenu.map((m) => {
-                const qty = d.cart[m.sku] ?? 0;
+                const inCart = skuQty(m.sku);
                 const soldOut = m.available <= 0;
-                const atMax = qty >= Math.min(m.available, MAX_QTY_PER_ITEM);
+                const hasFlavors = m.flavors.length > 0;
                 return (
                   <div
                     key={m.sku}
-                    className={`card overflow-hidden flex flex-col ${qty > 0 ? 'border-jdred' : ''}`}
+                    className={`card overflow-hidden flex flex-col transition-colors ${inCart > 0 ? 'border-jdred' : ''}`}
                   >
                     <div className="relative">
                       <ProductImage src={m.image} alt={m.tag} dim={soldOut} />
@@ -326,37 +407,39 @@ export default function OrderForm() {
                       ) : (
                         m.deal && <Badge className="bg-jdred text-white">DEAL</Badge>
                       )}
+                      {inCart > 0 && (
+                        <span className="absolute top-2 right-2 min-w-[24px] h-6 px-1.5 rounded-full bg-jdred text-white text-xs font-bold flex items-center justify-center shadow">
+                          {inCart}
+                        </span>
+                      )}
                     </div>
-                    <div className="p-3 flex flex-col gap-2 flex-1">
+                    <div className="p-3 flex flex-col gap-2.5 flex-1 text-center">
                       <div className="flex-1">
-                        <div className={`font-semibold text-sm leading-snug ${soldOut ? 'text-slate' : ''}`}>
-                          {m.tag}
-                        </div>
-                        <div className="text-sm tabular mt-0.5 flex items-baseline gap-1.5">
-                          <span className={m.oldPrice && !soldOut ? 'text-jdred font-semibold' : 'text-slate'}>
-                            {money(m.price)}
-                          </span>
-                          {m.oldPrice && (
-                            <s className="text-xs text-slate" aria-label={`Was ${money(m.oldPrice)}`}>
-                              {money(m.oldPrice)}
-                            </s>
-                          )}
+                        <div className={`font-semibold text-sm leading-snug ${soldOut ? 'text-slate' : ''}`}>{m.tag}</div>
+                        <div className="text-sm mt-0.5">
+                          <Price price={m.price} oldPrice={m.oldPrice} muted={soldOut} />
                         </div>
                       </div>
                       {soldOut ? (
                         <div className="h-11 rounded-full bg-paper flex items-center justify-center text-xs tracking-widest text-slate">
                           SOLD OUT
                         </div>
+                      ) : hasFlavors ? (
+                        <button
+                          onClick={() => setFlavorSku(m.sku)}
+                          className={`h-11 rounded-full text-xs font-bold tracking-widest transition-colors ${
+                            inCart > 0 ? 'bg-jdred text-white' : 'bg-paper text-white hover:bg-white/10'
+                          }`}
+                        >
+                          SEE FLAVORS
+                        </button>
                       ) : (
-                        <div className="flex items-center justify-between bg-paper rounded-full p-1">
-                          <StepBtn label={`Remove One ${m.tag}`} disabled={qty === 0} onClick={() => setQty(m, qty - 1)}>
-                            −
-                          </StepBtn>
-                          <span className="tabular font-semibold">{qty}</span>
-                          <StepBtn label={`Add One ${m.tag}`} disabled={atMax} onClick={() => setQty(m, qty + 1)}>
-                            +
-                          </StepBtn>
-                        </div>
+                        <Stepper
+                          qty={d.cart[cartKey(m.sku)] ?? 0}
+                          max={capFor(m)}
+                          label={m.tag}
+                          onChange={(q) => setLine(m, '', q)}
+                        />
                       )}
                     </div>
                   </div>
@@ -369,7 +452,7 @@ export default function OrderForm() {
         {step === 'delivery' && (
           <div className="flex flex-col gap-5">
             <button onClick={() => go('items')} className="self-start text-sm text-slate hover:text-white">
-              ‹ Back To Items
+              ‹ Back To Menu
             </button>
             <h1 className="text-2xl font-bold -mt-2">Where Are We Delivering To?</h1>
 
@@ -378,22 +461,17 @@ export default function OrderForm() {
             <section className="card p-4 flex flex-col gap-3">
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Name">
-                  <input
-                    value={d.name}
-                    onChange={(e) => set('name', e.target.value)}
-                    autoComplete="name"
-                    className={inputCls}
-                  />
+                  <input value={d.name} onChange={(e) => set('name', e.target.value)} autoComplete="name" className={inputCls} />
                 </Field>
                 <Field label="City">
-                    <select value={d.city} onChange={(e) => set('city', e.target.value)} className={inputCls}>
-                      <option value="">Choose City</option>
-                      {DELIVERY_CITIES.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
+                  <select value={d.city} onChange={(e) => set('city', e.target.value)} className={inputCls}>
+                    <option value="">Choose City</option>
+                    {DELIVERY_CITIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
                 </Field>
               </div>
               <Field label="Address">
@@ -422,7 +500,7 @@ export default function OrderForm() {
                   value={d.notes}
                   onChange={(e) => set('notes', e.target.value)}
                   rows={2}
-                  placeholder="Gate Code, Sizes, Best Time..."
+                  placeholder="Gate Code, Directions, Best Time..."
                   className={inputCls}
                 />
               </Field>
@@ -455,7 +533,7 @@ export default function OrderForm() {
                     key={o.method}
                     onClick={() => setMethod(o.method)}
                     aria-pressed={active}
-                    className={`flex items-center gap-3 rounded-lg border p-3 text-left ${
+                    className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-colors ${
                       active ? 'border-jdred bg-jdred/10' : 'border-line bg-[#16181C] hover:border-slate'
                     }`}
                   >
@@ -463,9 +541,7 @@ export default function OrderForm() {
                     <span>
                       <span className="block font-medium">{o.method}</span>
                       {o.fee > 0 && (
-                        <span className="block text-[11px] font-bold text-jdred leading-tight">
-                          ${o.fee} FEE
-                        </span>
+                        <span className="block text-[11px] font-bold text-jdred leading-tight">${o.fee} FEE</span>
                       )}
                     </span>
                   </button>
@@ -482,20 +558,27 @@ export default function OrderForm() {
               </div>
               <div className="font-medium">{d.name.trim()}</div>
               <div>{d.street.trim()}</div>
-              <div className="text-slate">
-                {d.city}, CA
-              </div>
+              <div className="text-slate">{d.city}, CA</div>
             </section>
 
             <section className="card p-4 flex flex-col gap-1 text-sm">
               <div className="flex justify-between items-center mb-2">
                 <h2 className="font-semibold text-base">Your Cart</h2>
-                <button onClick={() => go('items')} className="text-jdred">
+                <button onClick={() => setCartOpen(true)} className="text-jdred">
                   Edit
                 </button>
               </div>
-              {cartItems.map((i) => (
-                <Row key={i.sku} label={`${i.qty} × ${i.tag}`} value={money(i.price * i.qty)} />
+              {cartLines.map((l) => (
+                <Row
+                  key={l.key}
+                  label={
+                    <>
+                      {l.qty} × {l.item.tag}
+                      {l.flavor && <span className="text-white"> · {l.flavor}</span>}
+                    </>
+                  }
+                  value={money(l.item.price * l.qty)}
+                />
               ))}
               <div className="border-t border-line my-2" />
               <Row label="Items" value={money(quote.subtotal)} />
@@ -511,20 +594,24 @@ export default function OrderForm() {
       </main>
 
       {/* Bottom action bar */}
-      <div className="fixed bottom-0 inset-x-0 bg-ink border-t border-line z-30">
-        <div className="max-w-2xl mx-auto px-4 py-3">
-          {error && <p className="text-sm text-jdred mb-2">{error}</p>}
-          {step === 'items' && (
-            <button
-              onClick={() => go('delivery')}
-              disabled={unitCount === 0}
-              className="w-full bg-jdred text-white rounded-full py-3 px-5 font-semibold disabled:opacity-40 flex items-center justify-between"
-            >
-              <CartIcon count={unitCount} size={20} />
-              <span>{unitCount === 0 ? 'Add Items To Continue' : 'Checkout'}</span>
-              <span className="tabular">{unitCount > 0 ? money(quote.subtotal) : ''}</span>
-            </button>
-          )}
+      <div className="fixed bottom-0 inset-x-0 bg-ink/95 backdrop-blur border-t border-line z-30">
+        <div className="max-w-2xl mx-auto px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          {error && <p className="text-sm text-jdred mb-2 text-center">{error}</p>}
+          {step === 'items' &&
+            (unitCount === 0 ? (
+              <div className="w-full rounded-full py-3 text-center font-semibold bg-paper text-slate">
+                {store.isOpen ? 'Add Items To Get Started' : `We're Closed · ${backText}`}
+              </div>
+            ) : (
+              <button
+                onClick={() => setCartOpen(true)}
+                className="w-full bg-jdred text-white rounded-full py-3 px-5 font-semibold flex items-center justify-between active:scale-[.99] transition-transform"
+              >
+                <CartIcon count={unitCount} size={20} />
+                <span>View Cart</span>
+                <span className="tabular">{money(quote.subtotal)}</span>
+              </button>
+            ))}
           {step === 'delivery' && (
             <button
               onClick={() => go('payment')}
@@ -536,11 +623,13 @@ export default function OrderForm() {
           )}
           {step === 'payment' && (
             <button
-              onClick={submit}
-              disabled={!canSubmit}
+              onClick={store.isOpen ? submit : () => setClosedOpen(true)}
+              disabled={store.isOpen && !canSubmit}
               className="w-full bg-jdred text-white rounded-full py-3 font-semibold disabled:opacity-40"
             >
-              {submitting
+              {!store.isOpen
+                ? `We're Closed · ${backText}`
+                : submitting
                 ? 'Placing Order...'
                 : !method
                 ? 'Choose Payment'
@@ -549,27 +638,155 @@ export default function OrderForm() {
           )}
         </div>
       </div>
-    </>
-  );
-}
 
-function ProductImage({ src, alt, dim }: { src: string | null; alt: string; dim?: boolean }) {
-  if (!src) {
-    return (
-      <div className={`aspect-square bg-paper flex items-center justify-center text-4xl font-bold ${dim ? 'opacity-40' : ''}`}>
-        <span className="text-jdred/60">J</span>
-        <span className="text-jdgreen/60">D</span>
-      </div>
-    );
-  }
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={src}
-      alt={alt}
-      loading="lazy"
-      className={`aspect-square w-full object-cover bg-paper ${dim ? 'grayscale opacity-40' : ''}`}
-    />
+      {/* Flavors sheet */}
+      <Sheet
+        open={!!flavorItem}
+        onClose={() => setFlavorSku(null)}
+        title={
+          flavorItem && (
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-lg overflow-hidden shrink-0">
+                <ProductImage src={flavorItem.image} alt={flavorItem.tag} className="!aspect-auto h-full text-xl" />
+              </div>
+              <div className="min-w-0">
+                <div className="font-bold truncate">{flavorItem.tag}</div>
+                <div className="text-sm">
+                  <Price price={flavorItem.price} oldPrice={flavorItem.oldPrice} />
+                </div>
+              </div>
+            </div>
+          )
+        }
+        footer={
+          flavorItem && (
+            <button
+              onClick={() => setFlavorSku(null)}
+              className="w-full bg-jdred text-white rounded-full py-3 font-semibold"
+            >
+              {skuQty(flavorItem.sku) > 0 ? `Done · ${skuQty(flavorItem.sku)} In Cart` : 'Done'}
+            </button>
+          )
+        }
+      >
+        {flavorItem && (
+          <>
+            <div className="text-[11px] tracking-widest text-slate mb-2 mt-1">FLAVORS</div>
+            <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2">
+              {flavorItem.flavors.map((f) => {
+                const q = d.cart[cartKey(flavorItem.sku, f)] ?? 0;
+                const room = capFor(flavorItem) - skuQty(flavorItem.sku) + q;
+                return (
+                  <div
+                    key={f}
+                    className={`rounded-xl border p-3 flex items-center justify-between gap-3 transition-colors ${
+                      q > 0 ? 'border-jdred bg-jdred/10' : 'border-line bg-paper/60'
+                    }`}
+                  >
+                    <span className="font-semibold text-sm min-w-0 break-words">{f}</span>
+                    <div className="shrink-0">
+                      <Stepper qty={q} max={room} label={f} size="sm" onChange={(n) => setLine(flavorItem, f, n)} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </Sheet>
+
+      {/* Cart sheet */}
+      <Sheet
+        open={cartOpen}
+        onClose={() => setCartOpen(false)}
+        title={<div className="font-bold text-lg">Your Cart {unitCount > 0 && <span className="text-slate font-normal">({unitCount})</span>}</div>}
+        footer={
+          unitCount > 0 && (
+            <div className="flex flex-col gap-2">
+              <div className="flex justify-between font-semibold">
+                <span>Subtotal</span>
+                <span className="tabular">{money(quote.subtotal)}</span>
+              </div>
+              {step === 'items' ? (
+                <button
+                  onClick={checkout}
+                  className={`w-full rounded-full py-3 font-semibold ${store.isOpen ? 'bg-jdred text-white' : 'bg-paper text-slate'}`}
+                >
+                  {store.isOpen ? 'Checkout' : `We're Closed · ${backText}`}
+                </button>
+              ) : (
+                <button onClick={() => setCartOpen(false)} className="w-full bg-jdred text-white rounded-full py-3 font-semibold">
+                  Done
+                </button>
+              )}
+            </div>
+          )
+        }
+      >
+        {cartLines.length === 0 ? (
+          <div className="py-10 text-center">
+            <div className="text-slate mx-auto w-fit mb-3">
+              <CartIcon count={0} size={40} />
+            </div>
+            <div className="font-semibold">Your Cart Is Empty</div>
+            <button
+              onClick={() => {
+                setCartOpen(false);
+                if (step !== 'items') go('items');
+              }}
+              className="mt-4 text-jdred text-sm font-medium"
+            >
+              Browse The Menu
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-col divide-y divide-line">
+            {cartLines.map((l) => (
+              <div key={l.key} className="flex items-center gap-3 py-3">
+                <div className="w-14 h-14 rounded-lg overflow-hidden shrink-0">
+                  <ProductImage src={l.item.image} alt={l.item.tag} className="!aspect-auto h-full text-lg" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="font-semibold text-sm truncate">{l.item.tag}</div>
+                  {l.flavor && <div className="text-xs text-white/80 truncate">{l.flavor}</div>}
+                  <div className="text-xs text-slate tabular">{money(l.item.price * l.qty)}</div>
+                </div>
+                <div className="shrink-0">
+                  <Stepper
+                    qty={l.qty}
+                    size="sm"
+                    label={l.flavor ? `${l.item.tag} ${l.flavor}` : l.item.tag}
+                    max={capFor(l.item) - skuQty(l.item.sku) + l.qty}
+                    onChange={(n) => setLine(l.item, l.flavor, n)}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Sheet>
+
+      {/* Closed pop-up */}
+      <Modal open={closedOpen} onClose={() => setClosedOpen(false)}>
+        <div className="flex justify-center mb-3">
+          <OpenSign isOpen={false} onClosedClick={() => {}} />
+        </div>
+        <div className="text-xl font-bold">We&apos;re Closed Right Now</div>
+        <div className="text-slate mt-2">
+          {store.backAt ? (
+            <>
+              Johnny Will Be Back
+              <div className="text-white font-semibold text-lg mt-1">{formatBackAt(store.backAt)}</div>
+            </>
+          ) : (
+            'Johnny Will Be Back Soon'
+          )}
+        </div>
+        <button onClick={() => setClosedOpen(false)} className="mt-5 w-full bg-jdred text-white rounded-full py-2.5 font-semibold">
+          Got It
+        </button>
+      </Modal>
+    </>
   );
 }
 
@@ -581,81 +798,19 @@ function Badge({ children, className }: { children: React.ReactNode; className: 
   );
 }
 
-function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+function MenuSkeleton() {
   return (
-    <button
-      onClick={onClick}
-      aria-pressed={active}
-      title={typeof children === 'string' ? children : undefined}
-      className={`min-w-0 h-9 px-1 min-[380px]:px-1.5 rounded-full text-[11px] min-[380px]:text-[13px] font-medium border truncate ${
-        active ? 'bg-jdred border-jdred text-white' : 'border-line text-slate hover:text-white'
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="block">
-      <span className="text-[11px] text-slate tracking-wide">{label.toUpperCase()}</span>
-      <div className="mt-1">{children}</div>
-    </label>
-  );
-}
-
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex justify-between gap-3">
-      <span className="text-slate">{label}</span>
-      <span className="tabular">{value}</span>
+    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3" aria-label="Loading">
+      {Array.from({ length: 4 }).map((_, i) => (
+        <div key={i} className="card overflow-hidden animate-pulse">
+          <div className="aspect-square bg-paper" />
+          <div className="p-3 flex flex-col items-center gap-2">
+            <div className="h-3 w-2/3 rounded bg-paper" />
+            <div className="h-3 w-1/3 rounded bg-paper" />
+            <div className="h-11 w-full rounded-full bg-paper mt-1" />
+          </div>
+        </div>
+      ))}
     </div>
-  );
-}
-
-function StepBtn({
-  children,
-  onClick,
-  disabled,
-  label,
-}: {
-  children: React.ReactNode;
-  onClick: () => void;
-  disabled?: boolean;
-  label: string;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={label}
-      className="w-9 h-9 rounded-full bg-ink text-lg leading-none disabled:opacity-30"
-    >
-      {children}
-    </button>
-  );
-}
-
-function MoneyBag() {
-  return (
-    <svg viewBox="0 0 64 64" width="38" height="38" aria-hidden="true" className="shrink-0 drop-shadow">
-      <defs>
-        <linearGradient id="jdBag" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#34D399" />
-          <stop offset="1" stopColor="#13875A" />
-        </linearGradient>
-      </defs>
-      <path d="M23 5l9 6 9-6-2.5 11h-13z" fill="#1FAE74" />
-      <rect x="22.5" y="14.5" width="19" height="5.5" rx="2.5" fill="#C8202F" />
-      <path
-        d="M26 20C13 28 8.5 39 10 48c1.6 9 9.5 12 22 12s20.4-3 22-12c1.5-9-3-20-16-28z"
-        fill="url(#jdBag)"
-      />
-      <path d="M17 33c-2.5 4-3.5 8.5-3 12" stroke="#fff" strokeOpacity=".35" strokeWidth="3" strokeLinecap="round" fill="none" />
-      <text x="32" y="51" textAnchor="middle" fontSize="24" fontWeight="800" fill="#fff" fontFamily="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
-        $
-      </text>
-    </svg>
   );
 }

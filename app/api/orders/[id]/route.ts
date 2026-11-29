@@ -1,6 +1,11 @@
 // Dashboard-only (behind the login, unlike /api/order). Moves an order
 // through new -> accepted -> on the way -> delivered, or cancels it.
-// Delivered is the moment the order becomes a real sale.
+//
+// "On The Way" is the moment the order becomes a real sale (transaction +
+// inventory + paid invoice), so Johnny can stack several orders on one run
+// and mark them Delivered at the end. Delivered straight from Accepted
+// logs the sale then. Cancelling an order that was already logged voids
+// its transaction and puts the stock back.
 
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseServer } from '@/lib/supabase';
@@ -9,6 +14,7 @@ import {
   ORDER_ACTIONS,
   STATUS_TIMESTAMP,
   formatPhone,
+  mergeForSale,
   paymentOption,
   type Order,
   type OrderAction,
@@ -16,6 +22,36 @@ import {
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
+
+type Sb = ReturnType<typeof supabaseServer>;
+
+async function logSale(sb: Sb, order: Order) {
+  const payment = paymentOption(order.payment_method);
+  const { transaction } = await recordSale(sb, {
+    payment_method: payment?.txnMethod ?? 'Other',
+    // One plain LineItem per SKU - flavor/tag detail stays on the order.
+    items: mergeForSale(order.items),
+    extraCharges: Number(order.delivery_fee) + Number(order.payment_fee),
+    customer_name: order.customer_name || null,
+    customer_contact: `${formatPhone(order.phone)} - ${order.address_line}, ${order.city}${order.zip ? ` ${order.zip}` : ''}`,
+  });
+  return transaction.id as string;
+}
+
+/** Cancelled after the sale was logged: void it and return the stock. */
+async function reverseSale(sb: Sb, order: Order) {
+  if (!order.transaction_id) return;
+  const { error: vErr } = await sb.from('transactions').update({ voided: true }).eq('id', order.transaction_id);
+  if (vErr) throw new Error(vErr.message);
+  const back = mergeForSale(order.items).map((i) => ({
+    sku: i.sku,
+    change: i.qty,
+    reason: 'manual',
+    note: `Cancelled order #${order.order_number} (voided ${order.transaction_id})`,
+  }));
+  const { error: aErr } = await sb.from('inventory_adjustments').insert(back);
+  if (aErr) throw new Error(aErr.message);
+}
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   const body = (await req.json().catch(() => ({}))) as { action?: string; reason?: string };
@@ -48,7 +84,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (action === 'cancel') update.cancel_reason = body.reason?.trim().slice(0, 300) || null;
 
   // Conditional on the status we just read, so a double-tap (or two
-  // phones) can't deliver the same order twice.
+  // phones) can't move / log the same order twice.
   const { data: claimed, error: updError } = await sb
     .from('orders')
     .update(update)
@@ -62,25 +98,19 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     return NextResponse.json({ error: 'Order changed - refresh and try again.' }, { status: 409 });
   }
 
-  if (action !== 'delivered') {
-    return NextResponse.json({ order: claimed });
-  }
+  const needsSale = (action === 'on_the_way' || action === 'delivered') && !order.transaction_id;
+  const needsReversal = action === 'cancel' && !!order.transaction_id;
+  if (!needsSale && !needsReversal) return NextResponse.json({ order: claimed });
 
-  // Delivered: log the real sale (transaction + inventory + paid invoice).
   try {
-    const payment = paymentOption(order.payment_method);
-    const { transaction } = await recordSale(sb, {
-      payment_method: payment?.txnMethod ?? 'Other',
-      // Strip the order-page tag - transactions keep the plain LineItem shape.
-      items: order.items.map(({ sku, name, price, qty }) => ({ sku, name, price, qty })),
-      extraCharges: Number(order.delivery_fee) + Number(order.payment_fee),
-      customer_name: order.customer_name || null,
-      customer_contact: `${formatPhone(order.phone)} - ${order.address_line}, ${order.city}${order.zip ? ` ${order.zip}` : ''}`,
-    });
-
+    if (needsReversal) {
+      await reverseSale(sb, order);
+      return NextResponse.json({ order: claimed });
+    }
+    const transaction_id = await logSale(sb, order);
     const { data: done, error } = await sb
       .from('orders')
-      .update({ transaction_id: transaction.id })
+      .update({ transaction_id })
       .eq('id', order.id)
       .select()
       .single();
@@ -88,19 +118,19 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     return NextResponse.json({ order: done });
   } catch (e) {
     // Put the order back so Johnny can retry.
-    await sb
-      .from('orders')
-      .update({ status: order.status, delivered_at: null, updated_at: new Date().toISOString() })
-      .eq('id', order.id);
+    const revert: Record<string, unknown> = { status: order.status, updated_at: new Date().toISOString() };
+    if (tsField) revert[tsField] = order[tsField] ?? null;
+    if (action === 'cancel') revert.cancel_reason = order.cancel_reason;
+    await sb.from('orders').update(revert).eq('id', order.id);
     return NextResponse.json(
-      { error: `Couldn't log the sale: ${(e as Error).message}` },
+      { error: `${needsReversal ? "Couldn't undo the sale" : "Couldn't log the sale"}: ${(e as Error).message}` },
       { status: 500 }
     );
   }
 }
 
 // Permanently delete an order record. Only the order goes - if it was
-// already delivered, its sale/inventory/invoice stay put (void the sale in
+// already logged as a sale (On The Way / Delivered), its sale/inventory/invoice stay put (void the sale in
 // Transactions if that should go too). Deleting an open order frees the
 // stock it was holding.
 export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {

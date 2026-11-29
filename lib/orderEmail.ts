@@ -57,6 +57,7 @@ export function buildOrderEmail(o: OrderEmailData) {
         <tr>
           <td style="padding:10px 0;border-bottom:1px solid #EEF0F2;font-size:14px;color:#14171A;">
             <span style="display:inline-block;min-width:26px;font-weight:700;color:#C8202F;">${i.qty}×</span>${esc(i.name)}
+            ${i.flavor ? `<div style="font-size:13px;font-weight:700;color:#14171A;padding-left:26px;">${esc(i.flavor)}</div>` : ''}
             <div style="font-size:12px;color:#8A93A0;padding-left:26px;">${esc(i.sku)}${
               i.tag && i.tag !== i.name ? ` · ${esc(i.tag)}` : ''
             }</div>
@@ -165,7 +166,7 @@ export function buildOrderEmail(o: OrderEmailData) {
     o.notes ? `Notes: ${o.notes}` : null,
     '',
     'ITEMS',
-    ...o.items.map((i) => `${i.qty} x ${i.name} (${i.sku}) - ${money(i.price * i.qty)}`),
+    ...o.items.map((i) => `${i.qty} x ${i.name}${i.flavor ? ` - ${i.flavor}` : ''} (${i.sku}) - ${money(i.price * i.qty)}`),
     '',
     `Items: ${money(o.subtotal)}`,
     `Delivery: ${o.deliveryFee === 0 ? 'Free' : money(o.deliveryFee)}`,

@@ -13,10 +13,14 @@ import {
   DELIVERY_CITIES,
   MAX_QTY_PER_ITEM,
   paymentOption,
+  cartKey,
+  formatBackAt,
   normalizeContact,
+  parseFlavors,
   quoteOrder,
   type OrderItem,
 } from '@/lib/orders';
+import { getStoreStatus } from '@/lib/storeStatus';
 import type { Product } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -42,6 +46,16 @@ export async function POST(req: NextRequest) {
   // Honeypot: a hidden field real customers never see or fill in.
   if (clean(body.website, 200)) return bad('Invalid Request.');
 
+  const store = await getStoreStatus();
+  if (!store.isOpen) {
+    return bad(
+      store.backAt
+        ? `We're Closed Right Now. Johnny Will Be Back ${formatBackAt(store.backAt)}.`
+        : "We're Closed Right Now. Check Back Soon.",
+      403
+    );
+  }
+
   const customer_name = clean(body.name, 80); // optional - the form no longer asks
   // "Phone / Instagram / Snap" - a 10-digit phone, or a handle as typed.
   const phone = normalizeContact(typeof body.phone === 'string' ? body.phone : '') ?? '';
@@ -58,16 +72,20 @@ export async function POST(req: NextRequest) {
   const payment = paymentOption(method);
   if (!payment) return bad('Please Choose A Payment Method.');
 
-  // Items: [{ sku, qty }] only - anything else the browser sends is ignored.
-  const rawItems = Array.isArray(body.items) ? body.items.slice(0, 50) : [];
-  const qtyBySku = new Map<string, number>();
+  // Items: [{ sku, qty, flavor? }] only - anything else the browser sends is ignored.
+  const rawItems = Array.isArray(body.items) ? body.items.slice(0, 80) : [];
+  const lines = new Map<string, { sku: string; flavor: string; qty: number }>();
   for (const raw of rawItems) {
     const sku = typeof raw?.sku === 'string' ? raw.sku : '';
+    const flavor = typeof raw?.flavor === 'string' ? raw.flavor.trim() : '';
     const qty = Number(raw?.qty);
     if (!sku || !Number.isInteger(qty) || qty < 1) continue;
-    qtyBySku.set(sku, (qtyBySku.get(sku) ?? 0) + qty);
+    const key = cartKey(sku, flavor);
+    const cur = lines.get(key);
+    if (cur) cur.qty += qty;
+    else lines.set(key, { sku, flavor, qty });
   }
-  if (qtyBySku.size === 0) return bad('Your Cart Is Empty.');
+  if (lines.size === 0) return bad('Your Cart Is Empty.');
 
   const sb = supabaseServer();
 
@@ -93,12 +111,23 @@ export async function POST(req: NextRequest) {
   }
   const bySku = new Map(products.map((p) => [p.sku, p]));
 
-  const items: OrderItem[] = [];
-  for (const [sku, qty] of Array.from(qtyBySku)) {
-    const p = bySku.get(sku);
+  // Stock and the 10-per-item cap are per SKU, across all its flavors.
+  const qtyBySku = new Map<string, number>();
+  for (const l of Array.from(lines.values())) qtyBySku.set(l.sku, (qtyBySku.get(l.sku) ?? 0) + l.qty);
+
+  for (const l of Array.from(lines.values())) {
+    const p = bySku.get(l.sku);
     if (!p || p.show_on_order === false) {
       return bad('One Of The Items In Your Cart Is No Longer Available. Please Refresh.');
     }
+    const flavors = parseFlavors(p.flavors);
+    const ok = flavors.length === 0 ? l.flavor === '' : flavors.includes(l.flavor);
+    if (!ok) return bad('One Of The Flavors In Your Cart Changed. Please Refresh.');
+  }
+
+  const items: OrderItem[] = [];
+  for (const [sku, qty] of Array.from(qtyBySku)) {
+    const p = bySku.get(sku)!;
     if (qty > MAX_QTY_PER_ITEM) return bad(`Max ${MAX_QTY_PER_ITEM} Of Each Item Per Order.`);
     const tag = p.tag?.trim() || p.name;
     const left = available[sku] ?? 0;
@@ -110,7 +139,17 @@ export async function POST(req: NextRequest) {
         409
       );
     }
-    items.push({ sku: p.sku, name: p.name, price: Number(p.price), qty, tag });
+    for (const l of Array.from(lines.values())) {
+      if (l.sku !== sku) continue;
+      items.push({
+        sku: p.sku,
+        name: p.name,
+        price: Number(p.price),
+        qty: l.qty,
+        tag,
+        ...(l.flavor ? { flavor: l.flavor } : {}),
+      });
+    }
   }
 
   const quote = quoteOrder(items, city, payment.method);

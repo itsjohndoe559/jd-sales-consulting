@@ -24,3 +24,16 @@ on conflict (slot) do nothing;
 insert into storage.buckets (id, name, public)
 values ('product-images', 'product-images', true)
 on conflict (id) do update set public = true;
+
+-- Flavors: different styles of the same item, one per line (shared stock).
+alter table products add column if not exists flavors text;
+
+-- Open / closed sign on /order (one row). Closed + back_at in the past = open again.
+create table if not exists store_status (
+  id smallint primary key default 1 check (id = 1),
+  is_open boolean not null default true,
+  back_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+alter table store_status enable row level security;
+insert into store_status (id, is_open) values (1, true) on conflict (id) do nothing;

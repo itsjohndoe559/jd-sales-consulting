@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseServer } from '@/lib/supabase';
 import { fetchAll } from '@/lib/fetchAll';
+import { parseFlavors } from '@/lib/orders';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -66,7 +67,7 @@ export async function POST(req: NextRequest) {
 // would silently stop matching the renamed product.
 export async function PATCH(req: NextRequest) {
   const body = await req.json();
-  const { sku, price, cost, newSku, newName, tag, image_url, deal, old_price, show_on_order, category } = body as {
+  const { sku, price, cost, newSku, newName, tag, image_url, deal, old_price, show_on_order, category, flavors } = body as {
     sku: string;
     price?: number;
     cost?: number | null;
@@ -76,6 +77,7 @@ export async function PATCH(req: NextRequest) {
     old_price?: number | null;
     show_on_order?: boolean;
     category?: number | null;
+    flavors?: string | null;
     newSku?: string;
     newName?: string;
   };
@@ -141,6 +143,11 @@ export async function PATCH(req: NextRequest) {
   if (category !== undefined) {
     const c = Number(category);
     priceCostUpdate.category = [1, 2, 3].includes(c) ? c : null;
+  }
+  if (flavors !== undefined) {
+    // Store cleaned up: one flavor per line, no blanks or repeats.
+    const list = parseFlavors(flavors);
+    priceCostUpdate.flavors = list.length ? list.join('\n') : null;
   }
 
   // An empty update payload (e.g. a rename-only request that never touched

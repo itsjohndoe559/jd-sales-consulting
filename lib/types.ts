@@ -16,6 +16,8 @@ export type Product = {
   show_on_order?: boolean | null;
   /** /order category slot (1-3) or null for none. */
   category?: number | null;
+  /** /order flavors, one per line (styles of this SKU, sharing its stock). */
+  flavors?: string | null;
   created_at: string;
 };
 

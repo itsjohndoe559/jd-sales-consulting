@@ -291,6 +291,7 @@ export default function InventoryTable({ rows, categories }: { rows: Row[]; cate
                 showOnOrder={p.show_on_order}
                 category={p.category}
                 categories={categories}
+                flavors={p.flavors}
                 onDone={() => {
                   setEditingOrderSku(null);
                   router.refresh();
@@ -433,6 +434,7 @@ export default function InventoryTable({ rows, categories }: { rows: Row[]; cate
                 showOnOrder={p.show_on_order}
                 category={p.category}
                 categories={categories}
+                flavors={p.flavors}
                       onDone={() => {
                         setEditingOrderSku(null);
                         router.refresh();
