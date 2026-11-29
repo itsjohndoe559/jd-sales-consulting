@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseServer } from '@/lib/supabase';
 import { toPublicOrder } from '@/lib/ordersData';
+import { getStoreStatus } from '@/lib/storeStatus';
 import type { Order } from '@/lib/orders';
 
 export const dynamic = 'force-dynamic';
@@ -27,7 +28,7 @@ export async function GET(_req: NextRequest, { params }: { params: { token: stri
   if (!data) return NextResponse.json({ error: 'Order Not Found.' }, { status: 404 });
 
   return NextResponse.json(
-    { order: toPublicOrder(data as Order) },
+    { order: toPublicOrder(data as Order), store: await getStoreStatus() },
     { headers: { 'Cache-Control': 'no-store' } }
   );
 }

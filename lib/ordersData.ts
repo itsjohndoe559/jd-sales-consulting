@@ -53,6 +53,7 @@ export function toPublicOrder(o: Order): PublicOrder {
   return {
     order_number: o.order_number,
     customer_name: o.customer_name,
+    phone: o.phone,
     address_line: o.address_line,
     city: o.city,
     zip: o.zip,

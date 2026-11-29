@@ -3,7 +3,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { money, dateTime } from '@/lib/format';
-import { STATUS_LABELS, STATUS_STEPS, itemLabel, type OrderStatus, type PublicOrder } from '@/lib/orders';
+import {
+  SHOP_INSTAGRAM,
+  STATUS_LABELS,
+  STATUS_STEPS,
+  contactDisplay,
+  formatBackAt,
+  itemLabel,
+  type OrderStatus,
+  type PublicOrder,
+  type StoreStatus,
+} from '@/lib/orders';
+import { InstagramBadge, Modal, OpenSign } from './OrderUI';
 import { OrderHeader, ProgressBar } from './OrderChrome';
 import PaymentEmblem from './PaymentEmblem';
 import { addOrderToken, removeOrderToken } from '@/lib/orderHistory';
@@ -52,6 +63,8 @@ export default function OrderStatusView({ token }: { token: string }) {
   const [error, setError] = useState('');
   const [toast, setToast] = useState<{ title: string; body: string; status: OrderStatus } | null>(null);
   const [alerts, setAlerts] = useState<AlertState>('unsupported');
+  const [store, setStore] = useState<StoreStatus | null>(null);
+  const [closedOpen, setClosedOpen] = useState(false);
   const lastStatus = useRef<OrderStatus | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>();
 
@@ -88,6 +101,7 @@ export default function OrderStatusView({ token }: { token: string }) {
       if (lastStatus.current && lastStatus.current !== next.status) notify(next);
       lastStatus.current = next.status;
       setOrder(next);
+      if (data.store) setStore(data.store);
       addOrderToken(token);
       setError('');
     } catch {
@@ -201,15 +215,42 @@ export default function OrderStatusView({ token }: { token: string }) {
       )}
 
       <div className="flex flex-col gap-5">
-        <div>
-          <div className="text-xs text-slate tracking-widest">ORDER #{order.order_number}</div>
-          <h1 className="text-2xl font-bold mt-1">
-            {cancelled ? 'Order Cancelled' : firstName ? `Thanks, ${firstName}!` : 'Thanks For Your Order!'}
-          </h1>
-          <p className="text-slate mt-1">
-            {cancelled ? order.cancel_reason || 'Text Us If You Have Questions.' : STEP_COPY[order.status]}
-          </p>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-xs text-slate tracking-widest">ORDER #{order.order_number}</div>
+            <h1 className="text-2xl font-bold mt-1">
+              {cancelled ? 'Order Cancelled' : firstName ? `Thanks, ${firstName}!` : 'Thanks For Your Order!'}
+            </h1>
+            <p className="text-slate mt-1">
+              {cancelled ? order.cancel_reason || 'Message Us If You Have Questions.' : STEP_COPY[order.status]}
+            </p>
+          </div>
+          {store && !finished && (
+            <div className="shrink-0 pt-1">
+              <OpenSign isOpen={store.isOpen} onClosedClick={() => setClosedOpen(true)} />
+            </div>
+          )}
         </div>
+
+        <section className="card p-4 text-sm leading-relaxed">
+          {!finished && order.phone && (
+            <p>
+              We Will Reach Out To You At{' '}
+              <span className="font-semibold text-white">{contactDisplay(order.phone)}</span> When We Are On The Way.
+            </p>
+          )}
+          <p className={!finished && order.phone ? 'mt-2 text-slate' : 'text-slate'}>
+            If You Have Any Questions, Contact Us On Instagram:
+          </p>
+          <a
+            href={`https://instagram.com/${SHOP_INSTAGRAM}`}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-2.5 inline-flex items-center gap-2.5 rounded-full border border-line bg-paper pl-1.5 pr-4 py-1.5 font-semibold hover:border-slate transition-colors"
+          >
+            <InstagramBadge size={28} />@{SHOP_INSTAGRAM}
+          </a>
+        </section>
 
         {!finished && alerts === 'default' && (
           <button
@@ -257,6 +298,12 @@ export default function OrderStatusView({ token }: { token: string }) {
                 );
               })}
             </ol>
+            {!finished && (
+              <p className="mt-1 pt-4 border-t border-line text-sm font-bold leading-snug">
+                Accepted Means We Received Your Order And Confirmed Your Items Are In Stock. It Does Not Mean We Are On
+                The Way Yet.
+              </p>
+            )}
           </section>
         )}
 
@@ -308,6 +355,27 @@ export default function OrderStatusView({ token }: { token: string }) {
           Place Another Order
         </Link>
       </div>
+
+      <Modal open={closedOpen} onClose={() => setClosedOpen(false)}>
+        <div className="flex justify-center mb-3">
+          <OpenSign isOpen={false} onClosedClick={() => {}} />
+        </div>
+        <div className="text-xl font-bold">We&apos;re Closed Right Now</div>
+        <div className="text-slate mt-2">
+          {store?.backAt ? (
+            <>
+              JD Sales Will Be Back
+              <div className="text-white font-semibold text-lg mt-1">{formatBackAt(store.backAt)}</div>
+            </>
+          ) : (
+            'JD Sales Will Be Back Soon'
+          )}
+        </div>
+        <p className="text-sm text-slate mt-3">Your Order Is Saved And Will Be Handled When We&apos;re Back.</p>
+        <button onClick={() => setClosedOpen(false)} className="mt-5 w-full bg-jdred text-white rounded-full py-2.5 font-semibold">
+          Got It
+        </button>
+      </Modal>
     </Shell>
   );
 }

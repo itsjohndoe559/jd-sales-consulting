@@ -141,6 +141,7 @@ export type PublicOrder = Pick<
   Order,
   | 'order_number'
   | 'customer_name'
+  | 'phone'
   | 'address_line'
   | 'city'
   | 'zip'
@@ -158,6 +159,14 @@ export type PublicOrder = Pick<
   | 'cancelled_at'
   | 'cancel_reason'
 >;
+
+/** JD Sales' Instagram, shown on the customer's order status screen. */
+export const SHOP_INSTAGRAM = 'ShopWithJD559';
+
+/** How a customer's contact reads back to them: (559) 555-1234 or @handle. */
+export function contactDisplay(contact: string) {
+  return isPhoneContact(contact) ? formatPhone(contact) : contact;
+}
 
 /** Max units of one SKU per order (also caps how much stock the menu reveals). */
 export const MAX_QTY_PER_ITEM = 10;
