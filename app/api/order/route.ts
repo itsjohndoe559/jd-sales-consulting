@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
   if (!store.isOpen) {
     return bad(
       store.backAt
-        ? `We're Closed Right Now. Johnny Will Be Back ${formatBackAt(store.backAt)}.`
+        ? `We're Closed Right Now. JD Sales Will Be Back ${formatBackAt(store.backAt)}.`
         : "We're Closed Right Now. Check Back Soon.",
       403
     );

@@ -3,19 +3,14 @@ import InventorySearchFilter from '@/components/InventorySearchFilter';
 import AddSkuForm from '@/components/AddSkuForm';
 import KpiTile from '@/components/KpiTile';
 import { money } from '@/lib/format';
-import CategoryEditor from '@/components/CategoryEditor';
-import { getCategoryNames } from '@/lib/ordersData';
+import { CATEGORY_NAMES } from '@/lib/orders';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 export const fetchCache = 'force-no-store';
 
 export default async function InventoryPage() {
-  const [products, onHand, categories] = await Promise.all([
-    getProducts(),
-    getOnHand(),
-    getCategoryNames(),
-  ]);
+  const [products, onHand] = await Promise.all([getProducts(), getOnHand()]);
   const rows = products.map((p) => ({ ...p, onHand: onHand[p.sku] ?? 0 }));
 
   const totalUnits = rows.reduce((s, r) => s + r.onHand, 0);
@@ -37,8 +32,6 @@ export default async function InventoryPage() {
         <AddSkuForm />
       </div>
 
-      <CategoryEditor names={categories} />
-
       <div className="grid grid-cols-2 gap-4 mb-6">
         <KpiTile
           label="Units On Hand"
@@ -57,7 +50,7 @@ export default async function InventoryPage() {
         />
       </div>
 
-      <InventorySearchFilter rows={rows} categories={categories} />
+      <InventorySearchFilter rows={rows} categories={CATEGORY_NAMES} />
     </div>
   );
 }

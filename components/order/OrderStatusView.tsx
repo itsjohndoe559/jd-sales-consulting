@@ -14,14 +14,14 @@ const POLL_HIDDEN_MS = 30_000;
 const STEP_COPY: Record<string, string> = {
   new: 'We Got Your Order',
   accepted: 'Your Order Is Confirmed',
-  on_the_way: 'Johnny Is On The Way',
+  on_the_way: 'JD Sales Is On The Way',
   delivered: 'Thanks For Ordering!',
 };
 
 /** Pop-up text for each status change. */
 const ALERTS: Partial<Record<OrderStatus, { title: string; body: string }>> = {
   accepted: { title: 'Order Accepted', body: 'Your Order Is Confirmed' },
-  on_the_way: { title: 'Johnny Is On The Way!', body: 'Your Order Is Headed To You Now' },
+  on_the_way: { title: 'JD Sales Is On The Way!', body: 'Your Order Is Headed To You Now' },
   delivered: { title: 'Delivered!', body: 'Thanks For Ordering From JD Sales' },
   cancelled: { title: 'Order Cancelled', body: 'Tap To See Details' },
 };

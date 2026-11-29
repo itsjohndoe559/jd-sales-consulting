@@ -9,6 +9,8 @@ import {
   STATUS_LABELS,
   formatPhone,
   isPhoneContact,
+  contactLinks,
+  directionsUrl,
   type Order,
   type OrderAction,
   type OrderStatus,
@@ -176,21 +178,35 @@ export default function OrdersClient({ orders }: { orders: Order[] }) {
               <div className="grid sm:grid-cols-2 gap-4 mt-4 text-sm">
                 <div>
                   {o.customer_name && <div className="font-medium">{o.customer_name}</div>}
-                  {isPhoneContact(o.phone) ? (
-                    <a href={`tel:${o.phone}`} className="block text-jdgreen">
-                      {formatPhone(o.phone)}
+                  <div className="text-slate">
+                    {isPhoneContact(o.phone)
+                      ? formatPhone(o.phone)
+                      : /^\s*(snap|sc|ig|insta)/i.test(o.phone)
+                      ? o.phone
+                      : `IG / Snap: ${o.phone}`}
+                  </div>
+                  <div className="text-slate">{address}</div>
+                  <div className="flex flex-wrap gap-2 mt-2.5">
+                    {contactLinks(o.phone).map((l) => (
+                      <a
+                        key={l.label}
+                        href={l.href}
+                        target={l.href.startsWith('http') ? '_blank' : undefined}
+                        rel="noreferrer"
+                        className="bg-jdgreen text-white rounded-full px-3.5 py-1.5 text-xs font-bold"
+                      >
+                        {l.label}
+                      </a>
+                    ))}
+                    <a
+                      href={directionsUrl(address)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="border border-line text-white rounded-full px-3.5 py-1.5 text-xs font-bold hover:border-slate"
+                    >
+                      Directions
                     </a>
-                  ) : (
-                    <div className="text-jdgreen">IG / Snap: {o.phone}</div>
-                  )}
-                  <a
-                    href={`https://maps.google.com/?q=${encodeURIComponent(address)}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="block underline decoration-line"
-                  >
-                    {address}
-                  </a>
+                  </div>
                   {o.notes && <div className="mt-2 text-slate">Notes: {o.notes}</div>}
                   {o.cancel_reason && <div className="mt-2 text-slate">Cancelled: {o.cancel_reason}</div>}
                 </div>

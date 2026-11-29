@@ -3,7 +3,7 @@
 // fallback (Gmail threads same-subject emails, see CONTEXT.md item 11).
 
 import { money, dateTime } from './format';
-import { formatPhone, isPhoneContact, type OrderItem } from './orders';
+import { directionsUrl, formatPhone, isPhoneContact, type OrderItem } from './orders';
 
 export type OrderEmailData = {
   orderNumber: number;
@@ -43,7 +43,7 @@ function esc(s: string) {
 export function buildOrderEmail(o: OrderEmailData) {
   const cityLine = `${o.city}, CA${o.zip ? ` ${o.zip}` : ''}`;
   const fullAddress = `${o.address}, ${cityLine}`;
-  const mapsUrl = `https://maps.google.com/?q=${encodeURIComponent(fullAddress)}`;
+  const mapsUrl = directionsUrl(fullAddress);
   const isPhone = isPhoneContact(o.phone);
   const phonePretty = isPhone ? formatPhone(o.phone) : `IG / Snap: ${o.phone}`;
   const units = o.items.reduce((s, i) => s + i.qty, 0);

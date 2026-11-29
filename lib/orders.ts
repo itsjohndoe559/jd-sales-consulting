@@ -56,9 +56,15 @@ export function deliveryFeeFor(city: string): number | null {
   return DELIVERY_AREAS.find((a) => a.city === city)?.fee ?? null;
 }
 
-/** The 3 category filter slots on /order. Names are editable on Inventory (order_categories table). */
+// ===========================================================================
+// CATEGORY NAMES - edit these 3 names to rename the filter buttons on /order
+// (and the Category dropdown in Inventory > Order Page). Keep them short so
+// they fit on a phone. Order matters: products store 1, 2 or 3
+// (products.category), so renaming a slot keeps its products in it.
+// ===========================================================================
+export const CATEGORY_NAMES = ['Category 1', 'Category 2', 'Category 3'];
+
 export const CATEGORY_SLOTS = [1, 2, 3] as const;
-export const DEFAULT_CATEGORY_NAMES = ['Category 1', 'Category 2', 'Category 3'];
 
 // ---------------------------------------------------------------------------
 // Statuses
@@ -257,4 +263,31 @@ export function formatBackAt(iso: string) {
   if (day === addDaysToDateStr(today, 1)) return `Tomorrow At ${time}`;
   const date = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: BUSINESS_TIMEZONE });
   return `${date} At ${time}`;
+}
+
+/**
+ * Buttons for reaching a customer from the "Phone / Instagram / Snap" box.
+ * Phone -> Call + Text. A handle -> its Instagram and/or Snapchat profile
+ * ("snap: name" / "ig: name" picks one; a bare "@name" gets both).
+ */
+export function contactLinks(contact: string): { label: string; href: string }[] {
+  if (isPhoneContact(contact)) {
+    return [
+      { label: 'Call', href: `tel:${contact}` },
+      { label: 'Text', href: `sms:${contact}` },
+    ];
+  }
+  const lower = contact.toLowerCase();
+  const isSnap = /\bsnap(chat)?\b|\bsc\b/.test(lower);
+  const isIg = /\b(ig|insta(gram)?)\b/.test(lower);
+  const user = (contact.match(/@?([A-Za-z0-9._-]{2,30})\s*$/)?.[1] ?? '').replace(/^@/, '');
+  if (!user) return [];
+  const links: { label: string; href: string }[] = [];
+  if (isIg || !isSnap) links.push({ label: 'Instagram', href: `https://instagram.com/${encodeURIComponent(user)}` });
+  if (isSnap || !isIg) links.push({ label: 'Snap', href: `https://snapchat.com/add/${encodeURIComponent(user)}` });
+  return links;
+}
+
+export function directionsUrl(address: string) {
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`;
 }

@@ -3,7 +3,7 @@
 import { supabaseServer } from './supabase';
 import { fetchAll } from './fetchAll';
 import { getOnHand } from './data';
-import { DEFAULT_CATEGORY_NAMES, OPEN_STATUSES, type Order, type PublicOrder } from './orders';
+import { OPEN_STATUSES, type Order, type PublicOrder } from './orders';
 import type { LineItem } from './types';
 
 /**
@@ -93,20 +93,3 @@ export async function getOpenOrders(): Promise<Order[]> {
   return (data ?? []) as Order[];
 }
 
-/**
- * The 3 category names for /order filters, in slot order. Falls back to
- * the defaults if the order_categories table isn't there yet.
- */
-export async function getCategoryNames(): Promise<string[]> {
-  const names = [...DEFAULT_CATEGORY_NAMES];
-  try {
-    const sb = supabaseServer();
-    const { data, error } = await sb.from('order_categories').select('slot, name');
-    if (error) return names;
-    for (const row of data ?? []) {
-      const i = Number(row.slot) - 1;
-      if (i >= 0 && i < names.length && String(row.name ?? '').trim()) names[i] = String(row.name).trim();
-    }
-  } catch {}
-  return names;
-}

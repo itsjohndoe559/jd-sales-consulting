@@ -7,7 +7,7 @@ import { rankBySkuThenName } from '@/lib/search';
 import { addOrderToken } from '@/lib/orderHistory';
 import {
   CATEGORY_SLOTS,
-  DEFAULT_CATEGORY_NAMES,
+  CATEGORY_NAMES,
   DELIVERY_CITIES,
   MAX_QTY_PER_ITEM,
   ORDER_PAYMENT_OPTIONS,
@@ -102,7 +102,6 @@ export default function OrderForm() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>(null);
   const [sort, setSort] = useState<Sort>('az');
-  const [categories, setCategories] = useState<string[]>(DEFAULT_CATEGORY_NAMES);
   const [flavorSku, setFlavorSku] = useState<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [closedOpen, setClosedOpen] = useState(false);
@@ -115,11 +114,10 @@ export default function OrderForm() {
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((prev) => ({ ...prev, [k]: v }));
 
-  const applyMenu = useCallback((res: { menu?: MenuItem[]; categories?: string[]; store?: StoreStatus }) => {
+  const applyMenu = useCallback((res: { menu?: MenuItem[]; store?: StoreStatus }) => {
     if (!res.menu) return false;
     const items = res.menu.map((m) => ({ ...m, flavors: Array.isArray(m.flavors) ? m.flavors : [] }));
     setMenu(items);
-    if (Array.isArray(res.categories) && res.categories.length === 3) setCategories(res.categories);
     if (res.store) setStore(res.store);
     setD((prev) => ({ ...prev, cart: sanitizeCart(prev.cart, items) }));
     return true;
@@ -370,7 +368,7 @@ export default function OrderForm() {
               </Chip>
               {CATEGORY_SLOTS.map((slot) => (
                 <Chip key={slot} active={filter === slot} onClick={() => setFilter(filter === slot ? null : slot)}>
-                  {categories[slot - 1]}
+                  {CATEGORY_NAMES[slot - 1]}
                 </Chip>
               ))}
               <button
@@ -660,12 +658,24 @@ export default function OrderForm() {
         }
         footer={
           flavorItem && (
-            <button
-              onClick={() => setFlavorSku(null)}
-              className="w-full bg-jdred text-white rounded-full py-3 font-semibold"
-            >
-              {skuQty(flavorItem.sku) > 0 ? `Done · ${skuQty(flavorItem.sku)} In Cart` : 'Done'}
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => setFlavorSku(null)}
+                className="rounded-full py-3 font-semibold border border-line text-white hover:border-slate"
+              >
+                Add More
+              </button>
+              <button
+                onClick={() => {
+                  setFlavorSku(null);
+                  checkout();
+                }}
+                disabled={unitCount === 0}
+                className="rounded-full py-3 font-semibold bg-jdred text-white disabled:opacity-40"
+              >
+                Checkout
+              </button>
+            </div>
           )
         }
       >
@@ -775,11 +785,11 @@ export default function OrderForm() {
         <div className="text-slate mt-2">
           {store.backAt ? (
             <>
-              Johnny Will Be Back
+              JD Sales Will Be Back
               <div className="text-white font-semibold text-lg mt-1">{formatBackAt(store.backAt)}</div>
             </>
           ) : (
-            'Johnny Will Be Back Soon'
+            'JD Sales Will Be Back Soon'
           )}
         </div>
         <button onClick={() => setClosedOpen(false)} className="mt-5 w-full bg-jdred text-white rounded-full py-2.5 font-semibold">

@@ -4,7 +4,7 @@
 
 import { NextResponse } from 'next/server';
 import { getProducts } from '@/lib/data';
-import { getAvailable, getCategoryNames } from '@/lib/ordersData';
+import { getAvailable } from '@/lib/ordersData';
 import { MAX_QTY_PER_ITEM, parseFlavors } from '@/lib/orders';
 import { getStoreStatus } from '@/lib/storeStatus';
 
@@ -13,12 +13,7 @@ export const revalidate = 0;
 
 export async function GET() {
   try {
-    const [products, available, categories, store] = await Promise.all([
-      getProducts(),
-      getAvailable(),
-      getCategoryNames(),
-      getStoreStatus(),
-    ]);
+    const [products, available, store] = await Promise.all([getProducts(), getAvailable(), getStoreStatus()]);
     const menu = products
       .filter((p) => p.show_on_order !== false)
       .map((p) => ({
@@ -40,7 +35,7 @@ export async function GET() {
       .sort(
         (a, b) => Number(b.available > 0) - Number(a.available > 0) || a.tag.localeCompare(b.tag)
       );
-    return NextResponse.json({ menu, categories, store });
+    return NextResponse.json({ menu, store });
   } catch {
     return NextResponse.json({ error: 'Menu Is Unavailable Right Now.' }, { status: 500 });
   }
