@@ -45,7 +45,8 @@ type CartLine = { key: string; item: MenuItem; flavor: string; qty: number };
 
 const DRAFT_KEY = 'jd-order-draft';
 const STEP_INDEX: Record<Step, number> = { items: 0, delivery: 1, payment: 2 };
-const MENU_REFRESH_MS = 60_000;
+const MENU_REFRESH_MS = 60_000; // stock
+const STORE_REFRESH_MS = 15_000; // open / closed sign
 
 const inputCls =
   'w-full bg-paper border border-line rounded-lg px-3 py-3 text-base focus:outline-none focus:border-slate';
@@ -148,7 +149,26 @@ export default function OrderForm() {
         .then(applyMenu)
         .catch(() => {});
     }, MENU_REFRESH_MS);
-    return () => clearInterval(id);
+
+    // The sign polls its own tiny endpoint more often, and right away when
+    // the customer comes back to the tab.
+    const loadStore = () =>
+      fetch('/api/order/store', { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((s) => s && typeof s.isOpen === 'boolean' && setStore(s))
+        .catch(() => {});
+    const storeId = setInterval(() => {
+      if (document.visibilityState === 'visible') loadStore();
+    }, STORE_REFRESH_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') loadStore();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(id);
+      clearInterval(storeId);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [applyMenu]);
 
   useEffect(() => {
@@ -219,10 +239,9 @@ export default function OrderForm() {
   if (!d.name.trim()) missing.push('Name');
   if (!d.city) missing.push('City');
   if (d.street.trim().length < 4) missing.push('Address');
-  if (!normalizeContact(d.phone)) missing.push('Phone / IG / Snap');
+  if (!normalizeContact(d.phone)) missing.push('Phone/IG/Snap');
   const addressDone = missing.length === 0;
-  const canSubmit = store.isOpen && unitCount > 0 && addressDone && !!method && !submitting;
-  const backText = store.backAt ? `Back ${formatBackAt(store.backAt)}` : 'Back Soon';
+  const canSubmit = unitCount > 0 && addressDone && !!method && !submitting;
 
   /** Set one SKU + flavor line, keeping the SKU's total under its cap. */
   function setLine(item: MenuItem, flavor: string, qty: number) {
@@ -254,10 +273,6 @@ export default function OrderForm() {
   }
 
   function checkout() {
-    if (!store.isOpen) {
-      setClosedOpen(true);
-      return;
-    }
     if (unitCount > 0) go('delivery');
   }
 
@@ -600,7 +615,7 @@ export default function OrderForm() {
           {step === 'items' &&
             (unitCount === 0 ? (
               <div className="w-full rounded-full py-3 text-center font-semibold bg-paper text-slate">
-                {store.isOpen ? 'ADD ITEMS TO GET STARTED' : `WE'RE CLOSED · ${backText.toUpperCase()}`}
+                ADD ITEMS TO GET STARTED
               </div>
             ) : (
               <button
@@ -616,20 +631,20 @@ export default function OrderForm() {
             <button
               onClick={() => go('payment')}
               disabled={!addressDone}
-              className="w-full bg-jdred text-white rounded-full py-3 font-semibold disabled:opacity-40"
+              className={`w-full bg-jdred text-white rounded-full py-3 font-semibold disabled:opacity-40 whitespace-nowrap overflow-hidden text-ellipsis px-3 ${
+                addressDone ? '' : 'text-[11px] min-[380px]:text-xs'
+              }`}
             >
               {addressDone ? 'Continue To Payment' : `NEED ${missing.join(', ').toUpperCase()}`}
             </button>
           )}
           {step === 'payment' && (
             <button
-              onClick={store.isOpen ? submit : () => setClosedOpen(true)}
-              disabled={store.isOpen && !canSubmit}
+              onClick={submit}
+              disabled={!canSubmit}
               className="w-full bg-jdred text-white rounded-full py-3 font-semibold disabled:opacity-40"
             >
-              {!store.isOpen
-                ? `WE'RE CLOSED · ${backText.toUpperCase()}`
-                : submitting
+              {submitting
                 ? 'PLACING ORDER...'
                 : !method
                 ? 'CHOOSE PAYMENT'
@@ -722,9 +737,9 @@ export default function OrderForm() {
               {step === 'items' ? (
                 <button
                   onClick={checkout}
-                  className={`w-full rounded-full py-3 font-semibold ${store.isOpen ? 'bg-jdred text-white' : 'bg-paper text-slate'}`}
+                  className="w-full rounded-full py-3 font-semibold bg-jdred text-white"
                 >
-                  {store.isOpen ? 'Checkout' : `WE'RE CLOSED · ${backText.toUpperCase()}`}
+                  Checkout
                 </button>
               ) : (
                 <button onClick={() => setCartOpen(false)} className="w-full bg-jdred text-white rounded-full py-3 font-semibold">
@@ -794,6 +809,7 @@ export default function OrderForm() {
             'JD Sales Will Be Back Soon'
           )}
         </div>
+        <p className="text-sm text-slate mt-3">You Can Still Place Your Order. We&apos;ll Handle It As Soon As We&apos;re Back.</p>
         <button onClick={() => setClosedOpen(false)} className="mt-5 w-full bg-jdred text-white rounded-full py-2.5 font-semibold">
           Got It
         </button>

@@ -14,13 +14,11 @@ import {
   MAX_QTY_PER_ITEM,
   paymentOption,
   cartKey,
-  formatBackAt,
   normalizeContact,
   parseFlavors,
   quoteOrder,
   type OrderItem,
 } from '@/lib/orders';
-import { getStoreStatus } from '@/lib/storeStatus';
 import type { Product } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -46,15 +44,8 @@ export async function POST(req: NextRequest) {
   // Honeypot: a hidden field real customers never see or fill in.
   if (clean(body.website, 200)) return bad('Invalid Request.');
 
-  const store = await getStoreStatus();
-  if (!store.isOpen) {
-    return bad(
-      store.backAt
-        ? `We're Closed Right Now. JD Sales Will Be Back ${formatBackAt(store.backAt)}.`
-        : "We're Closed Right Now. Check Back Soon.",
-      403
-    );
-  }
+  // Closed does NOT block orders - the point is letting customers order
+  // while Johnny is out so he can stack them for his next run.
 
   const customer_name = clean(body.name, 80); // optional - the form no longer asks
   // "Phone / Instagram / Snap" - a 10-digit phone, or a handle as typed.
