@@ -206,26 +206,29 @@ export function StoreSignModal({
           {closedNote}
         </>
       )}
+      {/* Customer service only on the OPEN pop-up. */}
+      {isOpen && (
       <div className="mt-5 pt-4 border-t border-line">
-        <div className="text-[11px] font-bold tracking-widest text-slate mb-2.5">CUSTOMER SERVICE</div>
-        <div className="flex flex-col items-center gap-2">
-          <a
-            href={`https://instagram.com/${SHOP_INSTAGRAM}`}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-2 rounded-full border border-line bg-paper pl-1 pr-3 py-1 text-sm font-semibold hover:border-slate transition-colors"
-          >
-            <InstagramBadge size={24} />@{SHOP_INSTAGRAM}
-          </a>
-          <a
-            href={`tel:${SHOP_PHONE}`}
-            className="inline-flex items-center gap-2 rounded-full border border-line bg-paper pl-1 pr-3 py-1 text-sm font-semibold hover:border-slate transition-colors tabular"
-          >
-            <PhoneBadge size={24} />
-            {formatPhone(SHOP_PHONE)}
-          </a>
+          <div className="text-[11px] font-bold tracking-widest text-slate mb-2.5">CUSTOMER SERVICE</div>
+          <div className="flex flex-col items-center gap-2">
+            <a
+              href={`https://instagram.com/${SHOP_INSTAGRAM}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 rounded-full border border-line bg-paper pl-1 pr-3 py-1 text-sm font-semibold hover:border-slate transition-colors"
+            >
+              <InstagramBadge size={24} />@{SHOP_INSTAGRAM}
+            </a>
+            <a
+              href={`tel:${SHOP_PHONE}`}
+              className="inline-flex items-center gap-2 rounded-full border border-line bg-paper pl-1 pr-3 py-1 text-sm font-semibold hover:border-slate transition-colors tabular"
+            >
+              <PhoneBadge size={24} />
+              {formatPhone(SHOP_PHONE)}
+            </a>
+          </div>
         </div>
-      </div>
+      )}
       <button onClick={onButton} className="mt-4 w-full bg-jdred text-white rounded-full py-2.5 font-semibold">
         {buttonLabel}
       </button>
