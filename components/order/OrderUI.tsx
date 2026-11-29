@@ -3,6 +3,7 @@
 // Small shared UI pieces for the customer /order screens.
 
 import { useEffect } from 'react';
+import { SHOP_INSTAGRAM, formatBackAt as formatBackAtShared } from '@/lib/orders';
 
 /** Bottom sheet (cart, flavors). Locks page scroll while open; Esc closes. */
 export function Sheet({
@@ -109,35 +110,109 @@ export function Stepper({
   );
 }
 
-/** Neon-style OPEN / CLOSED sign. Only clickable when closed. */
-export function OpenSign({ isOpen, onClosedClick }: { isOpen: boolean; onClosedClick: () => void }) {
-  const cls = `relative inline-flex flex-col items-center select-none`;
+/**
+ * Neon-style OPEN / CLOSED sign that swings on its string. Tappable in both
+ * states (opens StoreSignModal) with a tiny "CLICK ME" under it.
+ * `decorative` = static copy inside the pop-up itself.
+ */
+export function OpenSign({
+  isOpen,
+  onClick,
+  decorative,
+}: {
+  isOpen: boolean;
+  onClick?: () => void;
+  decorative?: boolean;
+}) {
   const plate = isOpen
     ? 'border-jdgreen text-jdgreen shadow-[0_0_14px_rgba(31,174,116,.45)] [text-shadow:0_0_8px_rgba(31,174,116,.8)]'
     : 'border-jdred text-jdred shadow-[0_0_14px_rgba(200,32,47,.45)] [text-shadow:0_0_8px_rgba(200,32,47,.8)]';
-  const inner = (
-    <>
-      {/* hanging string */}
+  const sign = (
+    // Swings from the nail at the top of the string.
+    <span
+      className={`inline-flex flex-col items-center origin-top ${decorative ? '' : 'animate-[signSwing_2.6s_ease-in-out_infinite]'}`}
+    >
       <svg viewBox="0 0 40 10" width="34" height="9" aria-hidden="true" className="text-slate">
         <path d="M4 10L20 1l16 9" fill="none" stroke="currentColor" strokeWidth="1.5" />
         <circle cx="20" cy="1.5" r="1.5" fill="currentColor" />
       </svg>
-      <span className={`-mt-px px-1.5 min-[380px]:px-2 py-0.5 rounded-md border-2 bg-ink text-[10px] min-[380px]:text-[11px] font-extrabold tracking-[0.1em] min-[380px]:tracking-[0.15em] ${plate}`}>
+      <span
+        className={`-mt-px px-1.5 min-[380px]:px-2 py-0.5 rounded-md border-2 bg-ink text-[10px] min-[380px]:text-[11px] font-extrabold tracking-[0.1em] min-[380px]:tracking-[0.15em] ${plate}`}
+      >
         {isOpen ? 'OPEN' : 'CLOSED'}
       </span>
-    </>
+    </span>
   );
-  if (isOpen) {
-    return (
-      <span className={cls} role="status" aria-label="We're Open">
-        {inner}
-      </span>
-    );
-  }
+  if (decorative) return <span className="inline-flex flex-col items-center select-none">{sign}</span>;
   return (
-    <button onClick={onClosedClick} className={`${cls} active:scale-95 transition-transform`} aria-label="We're Closed. See When We're Back">
-      {inner}
+    <button
+      onClick={onClick}
+      className="inline-flex flex-col items-center select-none active:scale-95 transition-transform"
+      aria-label={isOpen ? "We're Open. Tap For Details" : "We're Closed. See When We're Back"}
+    >
+      {sign}
+      <span className="mt-1 text-[8px] leading-none font-bold italic tracking-widest text-slate">CLICK ME</span>
     </button>
+  );
+}
+
+/** Pop-up behind the sign: open -> "We're Open!", closed -> when JD Sales is back. */
+export function StoreSignModal({
+  open,
+  onClose,
+  isOpen,
+  backAt,
+  closedNote,
+  buttonLabel,
+  onButton,
+}: {
+  open: boolean;
+  onClose: () => void;
+  isOpen: boolean;
+  backAt: string | null;
+  closedNote: React.ReactNode;
+  buttonLabel: string;
+  onButton: () => void;
+}) {
+  return (
+    <Modal open={open} onClose={onClose}>
+      <div className="flex justify-center mb-3">
+        <OpenSign isOpen={isOpen} decorative />
+      </div>
+      {isOpen ? (
+        <>
+          <div className="text-xl font-bold">We&apos;re Open!</div>
+          <div className="text-slate mt-1">Browse The Menu &amp; Order Now</div>
+          <div className="mt-3 text-xs font-bold tracking-widest text-jdgreen">OPEN EVERYDAY</div>
+        </>
+      ) : (
+        <>
+          <div className="text-xl font-bold">We&apos;re Closed Right Now</div>
+          <div className="text-slate mt-2">
+            {backAt ? (
+              <>
+                JD Sales Will Be Back
+                <div className="text-white font-semibold text-lg mt-1">{formatBackAtShared(backAt)}</div>
+              </>
+            ) : (
+              'JD Sales Will Be Back Soon'
+            )}
+          </div>
+          {closedNote}
+        </>
+      )}
+      <a
+        href={`https://instagram.com/${SHOP_INSTAGRAM}`}
+        target="_blank"
+        rel="noreferrer"
+        className="mt-4 inline-flex items-center gap-2 rounded-full border border-line bg-paper pl-1 pr-3 py-1 text-sm font-semibold hover:border-slate transition-colors"
+      >
+        <InstagramBadge size={24} />@{SHOP_INSTAGRAM}
+      </a>
+      <button onClick={onButton} className="mt-4 w-full bg-jdred text-white rounded-full py-2.5 font-semibold">
+        {buttonLabel}
+      </button>
+    </Modal>
   );
 }
 

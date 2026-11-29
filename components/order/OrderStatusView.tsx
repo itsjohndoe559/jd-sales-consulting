@@ -8,12 +8,11 @@ import {
   STATUS_LABELS,
   STATUS_STEPS,
   contactDisplay,
-  formatBackAt,
   type OrderStatus,
   type PublicOrder,
   type StoreStatus,
 } from '@/lib/orders';
-import { InstagramBadge, Modal, OpenSign } from './OrderUI';
+import { InstagramBadge, OpenSign, StoreSignModal } from './OrderUI';
 import { OrderHeader, ProgressBar } from './OrderChrome';
 import PaymentEmblem from './PaymentEmblem';
 import { addOrderToken, removeOrderToken } from '@/lib/orderHistory';
@@ -226,7 +225,7 @@ export default function OrderStatusView({ token }: { token: string }) {
           </div>
           {store && !finished && (
             <div className="shrink-0 pt-1">
-              <OpenSign isOpen={store.isOpen} onClosedClick={() => setClosedOpen(true)} />
+              <OpenSign isOpen={store.isOpen} onClick={() => setClosedOpen(true)} />
             </div>
           )}
         </div>
@@ -352,26 +351,15 @@ export default function OrderStatusView({ token }: { token: string }) {
         </Link>
       </div>
 
-      <Modal open={closedOpen} onClose={() => setClosedOpen(false)}>
-        <div className="flex justify-center mb-3">
-          <OpenSign isOpen={false} onClosedClick={() => {}} />
-        </div>
-        <div className="text-xl font-bold">We&apos;re Closed Right Now</div>
-        <div className="text-slate mt-2">
-          {store?.backAt ? (
-            <>
-              JD Sales Will Be Back
-              <div className="text-white font-semibold text-lg mt-1">{formatBackAt(store.backAt)}</div>
-            </>
-          ) : (
-            'JD Sales Will Be Back Soon'
-          )}
-        </div>
-        <p className="text-sm text-slate mt-3">Your Order Is Saved And Will Be Handled When We&apos;re Back.</p>
-        <button onClick={() => setClosedOpen(false)} className="mt-5 w-full bg-jdred text-white rounded-full py-2.5 font-semibold">
-          Got It
-        </button>
-      </Modal>
+      <StoreSignModal
+        open={closedOpen}
+        onClose={() => setClosedOpen(false)}
+        isOpen={store?.isOpen ?? true}
+        backAt={store?.backAt ?? null}
+        closedNote={<p className="text-sm text-slate mt-3">Your Order Is Saved And Will Be Handled When We&apos;re Back.</p>}
+        buttonLabel="Got It"
+        onButton={() => setClosedOpen(false)}
+      />
     </Shell>
   );
 }

@@ -12,7 +12,6 @@ import {
   MAX_QTY_PER_ITEM,
   ORDER_PAYMENT_OPTIONS,
   cartKey,
-  formatBackAt,
   normalizeContact,
   quoteOrder,
   type OrderPaymentMethod,
@@ -22,7 +21,7 @@ import { CartIcon, OrderHeader, ProgressBar } from './OrderChrome';
 import PaymentEmblem from './PaymentEmblem';
 import MiniMap from './MiniMap';
 import PastOrders from './PastOrders';
-import { Chip, Field, Modal, OpenSign, Price, ProductImage, Row, Sheet, Stepper } from './OrderUI';
+import { Chip, Field, OpenSign, Price, ProductImage, Row, Sheet, StoreSignModal, Stepper } from './OrderUI';
 
 type MenuItem = {
   sku: string;
@@ -362,7 +361,7 @@ export default function OrderForm() {
               </button>
               <h1 className="text-lg min-[380px]:text-2xl font-bold text-center whitespace-nowrap">JD Sales Menu</h1>
               <div className="justify-self-end">
-                <OpenSign isOpen={store.isOpen} onClosedClick={() => setClosedOpen(true)} />
+                <OpenSign isOpen={store.isOpen} onClick={() => setClosedOpen(true)} />
               </div>
             </div>
 
@@ -793,29 +792,22 @@ export default function OrderForm() {
         )}
       </Sheet>
 
-      {/* Closed pop-up */}
-      <Modal open={closedOpen} onClose={() => setClosedOpen(false)}>
-        <div className="flex justify-center mb-3">
-          <OpenSign isOpen={false} onClosedClick={() => {}} />
-        </div>
-        <div className="text-xl font-bold">We&apos;re Closed Right Now</div>
-        <div className="text-slate mt-2">
-          {store.backAt ? (
-            <>
-              JD Sales Will Be Back
-              <div className="text-white font-semibold text-lg mt-1">{formatBackAt(store.backAt)}</div>
-            </>
-          ) : (
-            'JD Sales Will Be Back Soon'
-          )}
-        </div>
-        <p className="text-xs font-bold tracking-wide text-slate mt-3">
-          YOU CAN STILL PLACE YOUR ORDER. WE WILL DELIVER IT ASAP!
-        </p>
-        <button onClick={() => setClosedOpen(false)} className="mt-5 w-full bg-jdred text-white rounded-full py-2.5 font-semibold">
-          View Menu
-        </button>
-      </Modal>
+      {/* Open / closed sign pop-up */}
+      <StoreSignModal
+        open={closedOpen}
+        onClose={() => setClosedOpen(false)}
+        isOpen={store.isOpen}
+        backAt={store.backAt}
+        closedNote={
+          <p className="text-xs font-bold tracking-wide text-slate mt-3">
+            YOU CAN STILL PLACE YOUR ORDER.
+            <br />
+            WE WILL DELIVER IT ASAP!
+          </p>
+        }
+        buttonLabel="View Menu"
+        onButton={() => setClosedOpen(false)}
+      />
     </>
   );
 }
