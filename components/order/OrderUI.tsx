@@ -151,7 +151,11 @@ export function OpenSign({
       aria-label={isOpen ? "We're Open. Tap For Details" : "We're Closed. See When We're Back"}
     >
       {sign}
-      <span className="mt-1 text-[8px] leading-none font-bold italic tracking-widest text-slate">CLICK ME</span>
+      <span className="mt-1 text-[8px] leading-[1.15] font-bold italic tracking-widest text-slate text-center whitespace-nowrap">
+        CLICK HERE
+        <br />
+        FOR HOURS
+      </span>
     </button>
   );
 }
