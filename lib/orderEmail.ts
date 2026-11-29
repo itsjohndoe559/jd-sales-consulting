@@ -45,7 +45,7 @@ export function buildOrderEmail(o: OrderEmailData) {
   const fullAddress = `${o.address}, ${cityLine}`;
   const mapsUrl = directionsUrl(fullAddress);
   const isPhone = isPhoneContact(o.phone);
-  const phonePretty = isPhone ? formatPhone(o.phone) : `IG / Snap: ${o.phone}`;
+  const phonePretty = isPhone ? formatPhone(o.phone) : `Snap: ${o.phone}`;
   const units = o.items.reduce((s, i) => s + i.qty, 0);
   const payColor = PAY_COLORS[o.paymentMethod] ?? '#14171A';
 

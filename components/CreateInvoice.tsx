@@ -108,7 +108,7 @@ export default function CreateInvoice() {
               <input
                 value={customerContact}
                 onChange={(e) => setCustomerContact(e.target.value)}
-                placeholder="Instagram / contact"
+                placeholder="Phone / Snapchat"
                 className="flex-1 border border-line rounded px-3 py-2 text-sm"
               />
             </div>

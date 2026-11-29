@@ -257,9 +257,9 @@ function OrderCard({
   const units = o.items.reduce((s, i) => s + i.qty, 0);
   const contact = isPhoneContact(o.phone)
     ? formatPhone(o.phone)
-    : /^\s*(snap|sc|ig|insta)/i.test(o.phone)
+    : /^\s*(snap|sc)/i.test(o.phone)
     ? o.phone
-    : `IG / Snap: ${o.phone}`;
+    : `Snap: ${o.phone}`;
 
   return (
     <div className="card overflow-hidden" style={{ borderLeft: `4px solid ${ACCENT[o.status]}` }}>

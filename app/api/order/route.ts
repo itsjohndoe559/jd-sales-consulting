@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
   // while Johnny is out so he can stack them for his next run.
 
   const customer_name = clean(body.name, 80); // optional - the form no longer asks
-  // "Phone / Instagram / Snap" - a 10-digit phone, or a handle as typed.
+  // "Phone / Snap" - a 10-digit phone, or a Snapchat username as typed.
   const phone = normalizeContact(typeof body.phone === 'string' ? body.phone : '') ?? '';
   const address_line = clean(body.address, 200);
   const city = clean(body.city, 60);
@@ -56,7 +56,7 @@ export async function POST(req: NextRequest) {
   const notes = clean(body.notes, 500) || null;
   const method = clean(body.payment_method, 20);
 
-  if (!phone) return bad('Please Enter A 10-Digit Phone Number Or Your Instagram / Snap.');
+  if (!phone) return bad('Please Enter A 10-Digit Phone Number Or Your Snapchat.');
   if (address_line.length < 4) return bad('Please Enter Your Street Address.');
   if (!DELIVERY_CITIES.includes(city)) return bad("Sorry, We Don't Deliver To That City.");
   if (zip && !/^\d{5}$/.test(zip)) return bad('Please Enter A 5-Digit ZIP Code.'); // optional now

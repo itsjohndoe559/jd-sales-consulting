@@ -238,7 +238,7 @@ export default function OrderForm() {
   if (!d.name.trim()) missing.push('Name');
   if (!d.city) missing.push('City');
   if (d.street.trim().length < 4) missing.push('Address');
-  if (!normalizeContact(d.phone)) missing.push('Phone/IG/Snap');
+  if (!normalizeContact(d.phone)) missing.push('Phone/Snap');
   const addressDone = missing.length === 0;
   const canSubmit = unitCount > 0 && addressDone && !!method && !submitting;
 
@@ -516,7 +516,7 @@ export default function OrderForm() {
                   className={inputCls}
                 />
               </Field>
-              <Field label="Phone / Instagram / Snap">
+              <Field label="Phone / Snap">
                 <input
                   value={d.phone}
                   onChange={(e) => set('phone', e.target.value)}

@@ -160,11 +160,12 @@ export type PublicOrder = Pick<
   | 'cancel_reason'
 >;
 
-/** JD Sales' Instagram, shown on the customer's order status screen. */
-export const SHOP_INSTAGRAM = 'ShopWithJD559';
+/** JD Sales' Snapchat, shown on the order status screen + open-sign pop-up. */
+export const SHOP_SNAPCHAT = 'jd_resellz';
+export const SHOP_SNAPCHAT_URL = `https://www.snapchat.com/add/${SHOP_SNAPCHAT}`;
 
 /** JD Sales customer service number (digits only), shown in the sign pop-up. */
-export const SHOP_PHONE = '5593066338';
+export const SHOP_PHONE = '5596045888';
 
 /** How a customer's contact reads back to them: (559) 555-1234 or @handle. */
 export function contactDisplay(contact: string) {
@@ -197,9 +198,9 @@ export function formatPhone(digits: string) {
 }
 
 /**
- * The "Phone / Instagram / Snap" box. Anything that looks like a phone
+ * The "Phone / Snap" box. Anything that looks like a phone
  * number must be a full 10-digit number and is stored as digits only;
- * anything else is kept as typed (an Instagram / Snap handle). Stored in
+ * anything else is kept as typed (a Snapchat username). Stored in
  * orders.phone either way. Returns null when it isn't usable yet.
  */
 export function normalizeContact(raw: string): string | null {
@@ -278,9 +279,9 @@ export function formatBackAt(iso: string) {
 }
 
 /**
- * Buttons for reaching a customer from the "Phone / Instagram / Snap" box.
- * Phone -> Call + Text. A handle -> its Instagram and/or Snapchat profile
- * ("snap: name" / "ig: name" picks one; a bare "@name" gets both).
+ * Buttons for reaching a customer from the "Phone / Snap" box.
+ * Phone -> Call + Text. Anything else -> their Snapchat ("snap: name" or
+ * "@name" both work; the username is the last word).
  */
 export function contactLinks(contact: string): { label: string; href: string }[] {
   if (isPhoneContact(contact)) {
@@ -289,15 +290,8 @@ export function contactLinks(contact: string): { label: string; href: string }[]
       { label: 'Text', href: `sms:${contact}` },
     ];
   }
-  const lower = contact.toLowerCase();
-  const isSnap = /\bsnap(chat)?\b|\bsc\b/.test(lower);
-  const isIg = /\b(ig|insta(gram)?)\b/.test(lower);
   const user = (contact.match(/@?([A-Za-z0-9._-]{2,30})\s*$/)?.[1] ?? '').replace(/^@/, '');
-  if (!user) return [];
-  const links: { label: string; href: string }[] = [];
-  if (isIg || !isSnap) links.push({ label: 'Instagram', href: `https://instagram.com/${encodeURIComponent(user)}` });
-  if (isSnap || !isIg) links.push({ label: 'Snap', href: `https://snapchat.com/add/${encodeURIComponent(user)}` });
-  return links;
+  return user ? [{ label: 'Snap', href: `https://www.snapchat.com/add/${encodeURIComponent(user)}` }] : [];
 }
 
 export function directionsUrl(address: string) {

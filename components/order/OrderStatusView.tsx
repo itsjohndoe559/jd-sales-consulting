@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { money, dateTime } from '@/lib/format';
 import {
-  SHOP_INSTAGRAM,
+  SHOP_SNAPCHAT,
+  SHOP_SNAPCHAT_URL,
   STATUS_LABELS,
   STATUS_STEPS,
   contactDisplay,
@@ -12,7 +13,7 @@ import {
   type PublicOrder,
   type StoreStatus,
 } from '@/lib/orders';
-import { InstagramBadge, OpenSign, StoreSignModal } from './OrderUI';
+import { OpenSign, SnapchatBadge, StoreSignModal } from './OrderUI';
 import { OrderHeader, ProgressBar } from './OrderChrome';
 import PaymentEmblem from './PaymentEmblem';
 import { addOrderToken, removeOrderToken } from '@/lib/orderHistory';
@@ -240,12 +241,13 @@ export default function OrderStatusView({ token }: { token: string }) {
           <div className="flex items-center gap-2.5 flex-wrap">
             <span className="text-xs font-bold tracking-widest text-slate">ANY QUESTIONS:</span>
             <a
-              href={`https://instagram.com/${SHOP_INSTAGRAM}`}
+              href={SHOP_SNAPCHAT_URL}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-2 rounded-full border border-line bg-paper pl-1 pr-3 py-1 font-semibold hover:border-slate transition-colors"
             >
-              <InstagramBadge size={24} />@{SHOP_INSTAGRAM}
+              <SnapchatBadge size={24} />
+              {SHOP_SNAPCHAT}
             </a>
           </div>
         </section>
