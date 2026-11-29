@@ -46,7 +46,8 @@ body {
    their built-in chrome (calendar icon, spinner arrows, popup lists)
    in dark style instead of assuming a light page. */
 input,
-select {
+select,
+textarea {
   color-scheme: dark;
 }
 
