@@ -810,7 +810,7 @@ export default function OrderForm() {
           )}
         </div>
         <p className="text-xs font-bold tracking-wide text-slate mt-3">
-          YOU CAN STILL PLACE YOUR ORDER. WE&apos;LL HANDLE IT AS SOON AS WE&apos;RE BACK.
+          YOU CAN STILL PLACE YOUR ORDER. WE WILL DELIVER IT ASAP!
         </p>
         <button onClick={() => setClosedOpen(false)} className="mt-5 w-full bg-jdred text-white rounded-full py-2.5 font-semibold">
           View Menu
