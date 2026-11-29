@@ -62,7 +62,7 @@ export function deliveryFeeFor(city: string): number | null {
 // they fit on a phone. Order matters: products store 1, 2 or 3
 // (products.category), so renaming a slot keeps its products in it.
 // ===========================================================================
-export const CATEGORY_NAMES = ['Category 1', 'Category 2', 'Category 3'];
+export const CATEGORY_NAMES = ['PENS', 'VAPES', 'OTHER'];
 
 export const CATEGORY_SLOTS = [1, 2, 3] as const;
 
