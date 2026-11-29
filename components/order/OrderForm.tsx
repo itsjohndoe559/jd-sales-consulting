@@ -334,7 +334,10 @@ export default function OrderForm() {
             </button>
           }
         />
-        <ProgressBar step={STEP_INDEX[step]} full={step === 'payment' && !!method} />
+        <ProgressBar
+          step={STEP_INDEX[step]}
+          currentDone={(step === 'delivery' && addressDone) || (step === 'payment' && !!method)}
+        />
       </div>
 
       <main className="max-w-2xl mx-auto px-4 pt-5 pb-36">
@@ -410,7 +413,25 @@ export default function OrderForm() {
                 return (
                   <div
                     key={m.sku}
-                    className={`card overflow-hidden flex flex-col transition-colors ${inCart > 0 ? 'border-jdred' : ''}`}
+                    // Items with flavors: tapping anywhere on the card (photo,
+                    // name, price, box) opens the flavor picker.
+                    {...(hasFlavors && !soldOut
+                      ? {
+                          role: 'button',
+                          tabIndex: 0,
+                          'aria-label': `${m.tag} - See Flavors`,
+                          onClick: () => setFlavorSku(m.sku),
+                          onKeyDown: (e: React.KeyboardEvent) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setFlavorSku(m.sku);
+                            }
+                          },
+                        }
+                      : {})}
+                    className={`card overflow-hidden flex flex-col transition-colors ${inCart > 0 ? 'border-jdred' : ''} ${
+                      hasFlavors && !soldOut ? 'cursor-pointer active:scale-[.99] transition-transform hover:border-slate' : ''
+                    }`}
                   >
                     <div className="relative">
                       <ProductImage src={m.image} alt={m.tag} dim={soldOut} />

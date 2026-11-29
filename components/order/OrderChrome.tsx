@@ -1,6 +1,7 @@
 // Shared header + progress bar for the customer /order screens.
 
-export const ORDER_STEPS = ['Items', 'Delivery', 'Payment'] as const;
+// Menu -> Contact (address etc.) -> Payment -> Delivery (the order status page).
+export const ORDER_STEPS = ['Menu', 'Contact', 'Payment', 'Delivery'] as const;
 
 export function OrderHeader({ right }: { right?: React.ReactNode }) {
   return (
@@ -14,21 +15,24 @@ export function OrderHeader({ right }: { right?: React.ReactNode }) {
   );
 }
 
-/** `step` is 0-based; `full` fills the whole bar (order placed). */
-export function ProgressBar({ step, full }: { step: number; full?: boolean }) {
+/**
+ * `step` is 0-based. The current segment is half full, or all the way when
+ * `currentDone` (e.g. address complete, payment picked). `full` fills it all.
+ */
+export function ProgressBar({ step, currentDone, full }: { step: number; currentDone?: boolean; full?: boolean }) {
   return (
     <div className="max-w-2xl mx-auto px-4 pb-3">
-      <div className="flex gap-1.5" role="progressbar" aria-valuemin={1} aria-valuemax={3} aria-valuenow={step + 1}>
+      <div className="flex gap-1.5" role="progressbar" aria-valuemin={1} aria-valuemax={ORDER_STEPS.length} aria-valuenow={step + 1}>
         {ORDER_STEPS.map((label, i) => (
           <div key={label} className="flex-1">
             <div className="h-1.5 rounded-full bg-line overflow-hidden">
               <div
                 className="h-full bg-jdred transition-all duration-500"
-                style={{ width: full || i < step ? '100%' : i === step ? '50%' : '0%' }}
+                style={{ width: full || i < step || (i === step && currentDone) ? '100%' : i === step ? '50%' : '0%' }}
               />
             </div>
             <div
-              className={`text-[10px] tracking-widest mt-1.5 ${
+              className={`text-[10px] tracking-wider min-[380px]:tracking-widest mt-1.5 ${
                 full || i <= step ? 'text-white' : 'text-slate'
               }`}
             >

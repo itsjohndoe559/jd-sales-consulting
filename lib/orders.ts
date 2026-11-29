@@ -163,6 +163,9 @@ export type PublicOrder = Pick<
 /** JD Sales' Instagram, shown on the customer's order status screen. */
 export const SHOP_INSTAGRAM = 'ShopWithJD559';
 
+/** JD Sales customer service number (digits only), shown in the sign pop-up. */
+export const SHOP_PHONE = '5593066338';
+
 /** How a customer's contact reads back to them: (559) 555-1234 or @handle. */
 export function contactDisplay(contact: string) {
   return isPhoneContact(contact) ? formatPhone(contact) : contact;

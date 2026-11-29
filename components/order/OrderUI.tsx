@@ -3,7 +3,7 @@
 // Small shared UI pieces for the customer /order screens.
 
 import { useEffect } from 'react';
-import { SHOP_INSTAGRAM, formatBackAt as formatBackAtShared } from '@/lib/orders';
+import { SHOP_INSTAGRAM, SHOP_PHONE, formatPhone, formatBackAt as formatBackAtShared } from '@/lib/orders';
 
 /** Bottom sheet (cart, flavors). Locks page scroll while open; Esc closes. */
 export function Sheet({
@@ -188,6 +188,7 @@ export function StoreSignModal({
           <div className="text-xl font-bold">We&apos;re Open!</div>
           <div className="text-slate mt-1">Browse The Menu &amp; Order Now</div>
           <div className="mt-3 text-xs font-bold tracking-widest text-jdgreen">OPEN EVERYDAY</div>
+          <div className="mt-1 text-sm font-extrabold tracking-widest text-jdgreen">SERVING THE 559</div>
         </>
       ) : (
         <>
@@ -205,14 +206,26 @@ export function StoreSignModal({
           {closedNote}
         </>
       )}
-      <a
-        href={`https://instagram.com/${SHOP_INSTAGRAM}`}
-        target="_blank"
-        rel="noreferrer"
-        className="mt-4 inline-flex items-center gap-2 rounded-full border border-line bg-paper pl-1 pr-3 py-1 text-sm font-semibold hover:border-slate transition-colors"
-      >
-        <InstagramBadge size={24} />@{SHOP_INSTAGRAM}
-      </a>
+      <div className="mt-5 pt-4 border-t border-line">
+        <div className="text-[11px] font-bold tracking-widest text-slate mb-2.5">CUSTOMER SERVICE</div>
+        <div className="flex flex-col items-center gap-2">
+          <a
+            href={`https://instagram.com/${SHOP_INSTAGRAM}`}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-2 rounded-full border border-line bg-paper pl-1 pr-3 py-1 text-sm font-semibold hover:border-slate transition-colors"
+          >
+            <InstagramBadge size={24} />@{SHOP_INSTAGRAM}
+          </a>
+          <a
+            href={`tel:${SHOP_PHONE}`}
+            className="inline-flex items-center gap-2 rounded-full border border-line bg-paper pl-1 pr-3 py-1 text-sm font-semibold hover:border-slate transition-colors tabular"
+          >
+            <PhoneBadge size={24} />
+            {formatPhone(SHOP_PHONE)}
+          </a>
+        </div>
+      </div>
       <button onClick={onButton} className="mt-4 w-full bg-jdred text-white rounded-full py-2.5 font-semibold">
         {buttonLabel}
       </button>
@@ -303,6 +316,21 @@ export function InstagramBadge({ size = 28 }: { size?: number }) {
     >
       <svg viewBox="0 0 24 24" width={size * 0.62} height={size * 0.62} fill="#fff">
         <path d={INSTAGRAM_PATH} />
+      </svg>
+    </span>
+  );
+}
+
+/** Green phone badge for the customer service number. */
+export function PhoneBadge({ size = 28 }: { size?: number }) {
+  return (
+    <span
+      className="inline-flex items-center justify-center rounded-lg shrink-0 bg-jdgreen"
+      style={{ width: size, height: size }}
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 24 24" width={size * 0.58} height={size * 0.58} fill="#fff">
+        <path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.6a1 1 0 0 1-.25 1z" />
       </svg>
     </span>
   );

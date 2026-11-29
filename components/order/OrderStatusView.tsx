@@ -186,7 +186,7 @@ export default function OrderStatusView({ token }: { token: string }) {
   const firstName = order.customer_name.trim().split(' ')[0];
 
   return (
-    <Shell>
+    <Shell delivered={order.status === 'delivered'}>
       {toast && (
         <div className="fixed top-3 inset-x-0 z-50 px-4 flex justify-center pointer-events-none">
           <button
@@ -364,12 +364,13 @@ export default function OrderStatusView({ token }: { token: string }) {
   );
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+/** This page is step 4 (DELIVERY); the bar fills all the way once delivered. */
+function Shell({ children, delivered }: { children: React.ReactNode; delivered?: boolean }) {
   return (
     <>
       <div className="sticky top-0 z-30 bg-ink/95 backdrop-blur border-b border-line">
         <OrderHeader />
-        <ProgressBar step={2} full />
+        <ProgressBar step={3} currentDone={delivered} />
       </div>
       <main className="max-w-2xl mx-auto px-4 pt-5 pb-16">{children}</main>
     </>
