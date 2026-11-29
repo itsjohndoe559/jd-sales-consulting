@@ -126,7 +126,6 @@ export default function OrdersClient({ orders }: { orders: Order[] }) {
     accepted: open.filter((o) => o.status === 'accepted').length,
     on_the_way: open.filter((o) => o.status === 'on_the_way').length,
   };
-  const openTotal = open.reduce((s, o) => s + Number(o.total), 0);
   // Open tab is grouped so a run is easy to see: new first (needs action).
   const sections: { status: OrderStatus; label: string; orders: Order[] }[] =
     tab === 'open'
@@ -149,11 +148,10 @@ export default function OrdersClient({ orders }: { orders: Order[] }) {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
-        <Stat label="New" value={counts.new} accent={counts.new > 0 ? 'red' : undefined} />
-        <Stat label="Accepted" value={counts.accepted} />
-        <Stat label="On The Way" value={counts.on_the_way} accent={counts.on_the_way > 0 ? 'green' : undefined} />
-        <Stat label="Open Total" value={money(openTotal)} />
+      <div className="grid grid-cols-2 gap-3 mb-5 sm:max-w-md">
+        <Stat label="New Orders" value={counts.new} accent={counts.new > 0 ? 'red' : undefined} />
+        {/* Active = accepted + on the way (being worked on). */}
+        <Stat label="Active Orders" value={counts.accepted + counts.on_the_way} accent={counts.accepted + counts.on_the_way > 0 ? 'green' : undefined} />
       </div>
 
       {/* Tabs */}
@@ -332,13 +330,16 @@ function OrderCard({
         <div className="bg-paper rounded-lg p-3 flex flex-col gap-1.5">
           {o.items.map((i) => (
             <div key={`${i.sku}::${i.flavor ?? ''}`} className="flex justify-between gap-2">
-              <span className="min-w-0">
-                <span className="inline-flex items-center justify-center min-w-[22px] h-[22px] rounded bg-ink text-xs font-bold mr-1.5 tabular">
+              <span className="min-w-0 flex gap-1.5">
+                <span className="inline-flex items-center justify-center min-w-[22px] h-[22px] rounded bg-ink text-xs font-bold tabular shrink-0">
                   {i.qty}
                 </span>
-                {i.name}
-                {i.flavor && <span className="font-semibold"> · {i.flavor}</span>}{' '}
-                <span className="text-slate text-xs">({i.sku})</span>
+                <span className="min-w-0">
+                  <span className="block">
+                    {i.name} <span className="text-slate text-xs">({i.sku})</span>
+                  </span>
+                  {i.flavor && <span className="block text-xs font-semibold text-white/80">{i.flavor}</span>}
+                </span>
               </span>
               <span className="tabular shrink-0">{money(i.price * i.qty)}</span>
             </div>

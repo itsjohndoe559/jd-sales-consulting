@@ -9,7 +9,6 @@ import {
   STATUS_STEPS,
   contactDisplay,
   formatBackAt,
-  itemLabel,
   type OrderStatus,
   type PublicOrder,
   type StoreStatus,
@@ -23,10 +22,10 @@ const POLL_VISIBLE_MS = 10_000;
 const POLL_HIDDEN_MS = 30_000;
 
 const STEP_COPY: Record<string, string> = {
-  new: 'We Got Your Order',
-  accepted: 'Your Order Is Confirmed',
-  on_the_way: 'JD Sales Is On The Way',
-  delivered: 'Thanks For Ordering!',
+  new: 'WE GOT YOUR ORDER',
+  accepted: 'YOUR ORDER IS CONFIRMED',
+  on_the_way: 'JD SALES IS ON THE WAY',
+  delivered: 'THANKS FOR ORDERING!',
 };
 
 /** Pop-up text for each status change. */
@@ -221,7 +220,7 @@ export default function OrderStatusView({ token }: { token: string }) {
             <h1 className="text-2xl font-bold mt-1">
               {cancelled ? 'Order Cancelled' : firstName ? `Thanks, ${firstName}!` : 'Thanks For Your Order!'}
             </h1>
-            <p className="text-slate mt-1">
+            <p className={`mt-1 ${cancelled ? 'text-slate' : 'text-sm font-bold tracking-widest text-jdgreen'}`}>
               {cancelled ? order.cancel_reason || 'Message Us If You Have Questions.' : STEP_COPY[order.status]}
             </p>
           </div>
@@ -234,22 +233,22 @@ export default function OrderStatusView({ token }: { token: string }) {
 
         <section className="card p-4 text-sm leading-relaxed">
           {!finished && order.phone && (
-            <p>
-              We Will Reach Out To You At{' '}
-              <span className="font-semibold text-white">{contactDisplay(order.phone)}</span> When We Are On The Way.
+            <p className="mb-3">
+              We Will Text You At <span className="font-semibold text-white">{contactDisplay(order.phone)}</span> To
+              Confirm!
             </p>
           )}
-          <p className={!finished && order.phone ? 'mt-2 text-slate' : 'text-slate'}>
-            If You Have Any Questions, Contact Us On Instagram:
-          </p>
-          <a
-            href={`https://instagram.com/${SHOP_INSTAGRAM}`}
-            target="_blank"
-            rel="noreferrer"
-            className="mt-2.5 inline-flex items-center gap-2.5 rounded-full border border-line bg-paper pl-1.5 pr-4 py-1.5 font-semibold hover:border-slate transition-colors"
-          >
-            <InstagramBadge size={28} />@{SHOP_INSTAGRAM}
-          </a>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span className="text-xs font-bold tracking-widest text-slate">ANY QUESTIONS:</span>
+            <a
+              href={`https://instagram.com/${SHOP_INSTAGRAM}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 rounded-full border border-line bg-paper pl-1 pr-3 py-1 font-semibold hover:border-slate transition-colors"
+            >
+              <InstagramBadge size={24} />@{SHOP_INSTAGRAM}
+            </a>
+          </div>
         </section>
 
         {!finished && alerts === 'default' && (
@@ -298,12 +297,6 @@ export default function OrderStatusView({ token }: { token: string }) {
                 );
               })}
             </ol>
-            {!finished && (
-              <p className="mt-1 pt-4 border-t border-line text-sm font-bold leading-snug">
-                Accepted Means We Received Your Order And Confirmed Your Items Are In Stock. It Does Not Mean We Are On
-                The Way Yet.
-              </p>
-            )}
           </section>
         )}
 
@@ -315,10 +308,13 @@ export default function OrderStatusView({ token }: { token: string }) {
           <div className="border-t border-line my-2" />
           {order.items.map((i) => (
             <div key={`${i.sku}::${i.flavor ?? ''}`} className="flex justify-between gap-3">
-              <span className="text-slate">
-                {i.qty} × {itemLabel(i)}
+              <span className="min-w-0">
+                <span className="block">
+                  <span className="text-slate">{i.qty} ×</span> {i.tag || i.name}
+                </span>
+                {i.flavor && <span className="block text-xs text-slate pl-5">{i.flavor}</span>}
               </span>
-              <span className="tabular">{money(i.price * i.qty)}</span>
+              <span className="tabular shrink-0">{money(i.price * i.qty)}</span>
             </div>
           ))}
           <div className="border-t border-line my-2" />

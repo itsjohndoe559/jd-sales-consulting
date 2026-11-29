@@ -571,8 +571,10 @@ export default function OrderForm() {
                   key={l.key}
                   label={
                     <>
-                      {l.qty} × {l.item.tag}
-                      {l.flavor && <span className="text-white"> · {l.flavor}</span>}
+                      <span className="block">
+                        {l.qty} × <span className="text-white">{l.item.tag}</span>
+                      </span>
+                      {l.flavor && <span className="block text-xs pl-5">{l.flavor}</span>}
                     </>
                   }
                   value={money(l.item.price * l.qty)}
@@ -598,7 +600,7 @@ export default function OrderForm() {
           {step === 'items' &&
             (unitCount === 0 ? (
               <div className="w-full rounded-full py-3 text-center font-semibold bg-paper text-slate">
-                {store.isOpen ? 'Add Items To Get Started' : `We're Closed · ${backText}`}
+                {store.isOpen ? 'ADD ITEMS TO GET STARTED' : `WE'RE CLOSED · ${backText.toUpperCase()}`}
               </div>
             ) : (
               <button
@@ -616,7 +618,7 @@ export default function OrderForm() {
               disabled={!addressDone}
               className="w-full bg-jdred text-white rounded-full py-3 font-semibold disabled:opacity-40"
             >
-              {addressDone ? 'Continue To Payment' : `Need ${missing.join(', ')}`}
+              {addressDone ? 'Continue To Payment' : `NEED ${missing.join(', ').toUpperCase()}`}
             </button>
           )}
           {step === 'payment' && (
@@ -626,11 +628,11 @@ export default function OrderForm() {
               className="w-full bg-jdred text-white rounded-full py-3 font-semibold disabled:opacity-40"
             >
               {!store.isOpen
-                ? `We're Closed · ${backText}`
+                ? `WE'RE CLOSED · ${backText.toUpperCase()}`
                 : submitting
-                ? 'Placing Order...'
+                ? 'PLACING ORDER...'
                 : !method
-                ? 'Choose Payment'
+                ? 'CHOOSE PAYMENT'
                 : `Confirm Order · ${money(quote.total)}`}
             </button>
           )}
@@ -722,7 +724,7 @@ export default function OrderForm() {
                   onClick={checkout}
                   className={`w-full rounded-full py-3 font-semibold ${store.isOpen ? 'bg-jdred text-white' : 'bg-paper text-slate'}`}
                 >
-                  {store.isOpen ? 'Checkout' : `We're Closed · ${backText}`}
+                  {store.isOpen ? 'Checkout' : `WE'RE CLOSED · ${backText.toUpperCase()}`}
                 </button>
               ) : (
                 <button onClick={() => setCartOpen(false)} className="w-full bg-jdred text-white rounded-full py-3 font-semibold">
