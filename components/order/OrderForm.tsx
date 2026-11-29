@@ -809,9 +809,11 @@ export default function OrderForm() {
             'JD Sales Will Be Back Soon'
           )}
         </div>
-        <p className="text-sm text-slate mt-3">You Can Still Place Your Order. We&apos;ll Handle It As Soon As We&apos;re Back.</p>
+        <p className="text-xs font-bold tracking-wide text-slate mt-3">
+          YOU CAN STILL PLACE YOUR ORDER. WE&apos;LL HANDLE IT AS SOON AS WE&apos;RE BACK.
+        </p>
         <button onClick={() => setClosedOpen(false)} className="mt-5 w-full bg-jdred text-white rounded-full py-2.5 font-semibold">
-          Got It
+          View Menu
         </button>
       </Modal>
     </>
