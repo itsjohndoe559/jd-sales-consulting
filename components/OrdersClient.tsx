@@ -336,7 +336,7 @@ function OrderCard({
                 </span>
                 <span className="min-w-0">
                   <span className="block">
-                    {i.name} <span className="text-slate text-xs">({i.sku})</span>
+                    {i.tag || i.name} <span className="text-slate text-xs">({i.sku})</span>
                   </span>
                   {i.flavor && <span className="block text-xs font-semibold text-white/80">{i.flavor}</span>}
                 </span>
