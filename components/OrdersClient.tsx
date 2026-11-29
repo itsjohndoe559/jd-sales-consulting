@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { useLiveOrders } from '@/hooks/useLiveOrders';
 import { money, dateTime } from '@/lib/format';
 import StoreStatusToggle from './StoreStatusToggle';
 import PaymentEmblem from './order/PaymentEmblem';
@@ -17,7 +17,7 @@ import {
   type OrderStatus,
 } from '@/lib/orders';
 
-const REFRESH_MS = 20_000;
+const REFRESH_MS = 8_000;
 
 const STATUS_CHIP: Record<OrderStatus, string> = {
   new: 'bg-jdred text-white',
@@ -34,19 +34,14 @@ const NEXT_STEP: Partial<Record<OrderStatus, { action: OrderAction; label: strin
   on_the_way: { action: 'delivered', label: 'Delivered' },
 };
 
-export default function OrdersClient({ orders }: { orders: Order[] }) {
-  const router = useRouter();
+export default function OrdersClient({ orders: initialOrders }: { orders: Order[] }) {
   const [tab, setTab] = useState<'open' | 'done'>('open');
   const [busy, setBusy] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
 
-  // New orders show up on their own while this page is open.
-  useEffect(() => {
-    const id = setInterval(() => {
-      if (document.visibilityState === 'visible') router.refresh();
-    }, REFRESH_MS);
-    return () => clearInterval(id);
-  }, [router]);
+  // New orders and status changes show up on their own (no reload needed).
+  const { orders: live, reload } = useLiveOrders('/api/orders?scope=all', initialOrders, REFRESH_MS);
+  const orders = live ?? initialOrders;
 
   const open = orders
     .filter((o) => OPEN_STATUSES.includes(o.status))
@@ -91,7 +86,7 @@ export default function OrdersClient({ orders }: { orders: Order[] }) {
       const d = await res.json().catch(() => ({}));
       alert(d.error ?? 'Something Went Wrong. Try Again.');
     }
-    router.refresh();
+    await reload();
   }
 
   async function remove(order: Order) {
@@ -107,7 +102,7 @@ export default function OrdersClient({ orders }: { orders: Order[] }) {
       const d = await res.json().catch(() => ({}));
       alert(d.error ?? 'Could Not Delete Order.');
     }
-    router.refresh();
+    await reload();
   }
 
   async function copyLink(order: Order) {
