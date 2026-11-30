@@ -132,6 +132,7 @@ export type Order = {
   cancelled_at: string | null;
   cancel_reason: string | null;
   transaction_id: string | null;
+  customer_id?: string | null; // customers.id (accounts)
   created_at: string;
   updated_at: string;
 };

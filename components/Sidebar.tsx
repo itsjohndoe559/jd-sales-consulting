@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 const NAV = [
   { href: '/', label: 'Dashboard' },
   { href: '/order-adminJD', label: 'Order Admin' },
+  { href: '/customer-adminJD', label: 'Customer Admin' },
   { href: '/transactions', label: 'Transactions' },
   { href: '/inventory', label: 'Inventory' },
   { href: '/pnl', label: 'P&L' },

@@ -1,0 +1,169 @@
+// CUSTOMER ADMIN - server-only stats for /customer-adminJD.
+// "Spent" / order counts use every order that wasn't cancelled (an order
+// is a real sale once it goes On The Way; new/accepted ones are included
+// so the page reflects what's coming in, not just what's been delivered).
+
+import { supabaseServer } from './supabase';
+import { fetchAll } from './fetchAll';
+import type { ContactType, Order, OrderStatus } from './orders';
+
+type CustomerDb = {
+  id: string;
+  contact_type: ContactType;
+  contact: string;
+  name: string;
+  created_at: string;
+  last_order_at: string | null;
+  avatar_url?: string | null;
+};
+
+type OrderLite = Pick<
+  Order,
+  'id' | 'order_number' | 'public_token' | 'items' | 'total' | 'status' | 'city' | 'payment_method' | 'created_at'
+> & { customer_id: string | null };
+
+export type CustomerSummary = {
+  id: string;
+  name: string;
+  contactType: ContactType;
+  contact: string;
+  avatarUrl: string | null;
+  joinedAt: string;
+  orders: number; // not cancelled
+  cancelled: number;
+  spent: number;
+  avgOrder: number;
+  firstOrderAt: string | null;
+  lastOrderAt: string | null;
+  topItem: string | null;
+  favPayment: string | null;
+  cities: string[];
+  recent: { orderNumber: number; token: string; status: OrderStatus; total: number; createdAt: string; items: string }[];
+};
+
+export type CustomerStats = {
+  totalCustomers: number;
+  newThisWeek: number;
+  repeatCustomers: number;
+  repeatRate: number; // 0-1
+  avgOrderValue: number;
+  avgOrdersPerCustomer: number;
+  totalSpent: number;
+  contactMix: Record<ContactType, number>;
+  topItems: { tag: string; qty: number }[];
+  topCities: { city: string; orders: number }[];
+  customers: CustomerSummary[];
+};
+
+function topKey(counts: Map<string, number>) {
+  let best: string | null = null;
+  let max = 0;
+  for (const [k, v] of Array.from(counts)) {
+    if (v > max) {
+      max = v;
+      best = k;
+    }
+  }
+  return best;
+}
+
+export async function getCustomerStats(): Promise<CustomerStats> {
+  const sb = supabaseServer();
+  const [customers, orders] = await Promise.all([
+    fetchAll<CustomerDb>((from, to) =>
+      sb.from('customers').select('*').order('created_at', { ascending: false }).order('id').range(from, to)
+    ),
+    fetchAll<OrderLite>((from, to) =>
+      sb
+        .from('orders')
+        .select('id, order_number, public_token, customer_id, items, total, status, city, payment_method, created_at')
+        .not('customer_id', 'is', null)
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(from, to)
+    ),
+  ]);
+
+  const byCustomer = new Map<string, OrderLite[]>();
+  for (const o of orders) {
+    if (!o.customer_id) continue;
+    const list = byCustomer.get(o.customer_id) ?? [];
+    list.push(o);
+    byCustomer.set(o.customer_id, list);
+  }
+
+  const itemTotals = new Map<string, number>();
+  const cityTotals = new Map<string, number>();
+  const contactMix: Record<ContactType, number> = { phone: 0, ig: 0, snap: 0 };
+  const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  let totalSpent = 0;
+  let totalOrders = 0;
+
+  const summaries: CustomerSummary[] = customers.map((c) => {
+    contactMix[c.contact_type] = (contactMix[c.contact_type] ?? 0) + 1;
+    const all = byCustomer.get(c.id) ?? []; // newest first
+    const live = all.filter((o) => o.status !== 'cancelled');
+    const spent = live.reduce((s, o) => s + Number(o.total), 0);
+    const items = new Map<string, number>();
+    const pays = new Map<string, number>();
+    const cities = new Map<string, number>();
+    for (const o of live) {
+      for (const i of o.items) {
+        const tag = i.tag || i.name;
+        items.set(tag, (items.get(tag) ?? 0) + i.qty);
+        itemTotals.set(tag, (itemTotals.get(tag) ?? 0) + i.qty);
+      }
+      pays.set(o.payment_method, (pays.get(o.payment_method) ?? 0) + 1);
+      cities.set(o.city, (cities.get(o.city) ?? 0) + 1);
+      cityTotals.set(o.city, (cityTotals.get(o.city) ?? 0) + 1);
+    }
+    totalSpent += spent;
+    totalOrders += live.length;
+    return {
+      id: c.id,
+      name: c.name,
+      contactType: c.contact_type,
+      contact: c.contact,
+      avatarUrl: c.avatar_url ?? null,
+      joinedAt: c.created_at,
+      orders: live.length,
+      cancelled: all.length - live.length,
+      spent,
+      avgOrder: live.length ? spent / live.length : 0,
+      firstOrderAt: all.length ? all[all.length - 1].created_at : null,
+      lastOrderAt: all.length ? all[0].created_at : c.last_order_at,
+      topItem: topKey(items),
+      favPayment: topKey(pays),
+      cities: Array.from(cities.keys()),
+      recent: all.slice(0, 5).map((o) => ({
+        orderNumber: o.order_number,
+        token: o.public_token,
+        status: o.status,
+        total: Number(o.total),
+        createdAt: o.created_at,
+        items: o.items.map((i) => `${i.qty}x ${i.tag || i.name}${i.flavor ? ` (${i.flavor})` : ''}`).join(', '),
+      })),
+    };
+  });
+
+  const repeat = summaries.filter((s) => s.orders >= 2).length;
+  const ordering = summaries.filter((s) => s.orders >= 1).length;
+
+  return {
+    totalCustomers: summaries.length,
+    newThisWeek: customers.filter((c) => new Date(c.created_at).getTime() >= weekAgo).length,
+    repeatCustomers: repeat,
+    repeatRate: ordering ? repeat / ordering : 0,
+    avgOrderValue: totalOrders ? totalSpent / totalOrders : 0,
+    avgOrdersPerCustomer: ordering ? totalOrders / ordering : 0,
+    totalSpent,
+    contactMix,
+    topItems: Array.from(itemTotals, ([tag, qty]) => ({ tag, qty }))
+      .sort((a, b) => b.qty - a.qty)
+      .slice(0, 5),
+    topCities: Array.from(cityTotals, ([city, n]) => ({ city, orders: n }))
+      .sort((a, b) => b.orders - a.orders)
+      .slice(0, 5),
+    customers: summaries,
+  };
+}
