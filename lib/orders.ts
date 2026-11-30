@@ -167,9 +167,63 @@ export const SHOP_SNAPCHAT_URL = `https://www.snapchat.com/add/${SHOP_SNAPCHAT}`
 /** JD Sales customer service number (digits only), shown in the sign pop-up. */
 export const SHOP_PHONE = '5596045888';
 
+// ---------------------------------------------------------------------------
+// Customer contact + accounts
+// ---------------------------------------------------------------------------
+// An account is a contact (phone / Instagram / Snapchat) + a name. The
+// contact is the account key: phone = 10 digits, handles = lowercase
+// username without the @. orders.phone keeps a readable form of it:
+// "5595551234", "ig: name" or "snap: name".
+
+export type ContactType = 'phone' | 'ig' | 'snap';
+export const CONTACT_TYPES: ContactType[] = ['phone', 'ig', 'snap'];
+export const CONTACT_LABELS: Record<ContactType, string> = { phone: 'Phone', ig: 'Instagram', snap: 'Snapchat' };
+
+/** Account key for a contact, or null if it isn't usable yet. */
+export function normalizeAccountContact(type: ContactType, raw: string): string | null {
+  if (type === 'phone') {
+    let d = raw.replace(/\D/g, '');
+    if (d.length === 11 && d.startsWith('1')) d = d.slice(1);
+    return d.length === 10 ? d : null;
+  }
+  const u = raw.trim().replace(/^@+/, '').replace(/\s+/g, '').toLowerCase();
+  return /^[a-z0-9._-]{1,30}$/.test(u) ? u : null;
+}
+
+/** What gets stored in orders.phone. */
+export function contactString(type: ContactType, value: string) {
+  return type === 'phone' ? value : `${type}: ${value}`;
+}
+
+/** Reads orders.phone back (also understands older free-text entries). */
+export function parseContactString(s: string): { type: ContactType; value: string } | null {
+  const t = (s ?? '').trim();
+  if (/^\d{10}$/.test(t)) return { type: 'phone', value: t };
+  const ig = t.match(/^(?:ig|insta(?:gram)?)\s*[:\-]?\s*@?([A-Za-z0-9._-]{1,30})$/i);
+  if (ig) return { type: 'ig', value: ig[1].toLowerCase() };
+  const sn = t.match(/^(?:snap(?:chat)?|sc)\s*[:\-]?\s*@?([A-Za-z0-9._-]{1,30})$/i);
+  if (sn) return { type: 'snap', value: sn[1].toLowerCase() };
+  const last = t.match(/@?([A-Za-z0-9._-]{2,30})\s*$/)?.[1];
+  return last ? { type: 'snap', value: last.toLowerCase() } : null;
+}
+
+/** (559) 555-1234 or @username. */
+export function prettyContact(type: ContactType, value: string) {
+  return type === 'phone' ? formatPhone(value) : `@${value}`;
+}
+
 /** How a customer's contact reads back to them: (559) 555-1234 or @handle. */
 export function contactDisplay(contact: string) {
-  return isPhoneContact(contact) ? formatPhone(contact) : contact;
+  const c = parseContactString(contact);
+  return c ? prettyContact(c.type, c.value) : contact;
+}
+
+/** Order Admin / email label: "(559) 555-1234", "Instagram: @name", "Snap: @name". */
+export function contactLabel(contact: string) {
+  const c = parseContactString(contact);
+  if (!c) return contact;
+  if (c.type === 'phone') return formatPhone(c.value);
+  return `${c.type === 'ig' ? 'Instagram' : 'Snap'}: @${c.value}`;
 }
 
 /** Max units of one SKU per order (also caps how much stock the menu reveals). */
@@ -279,19 +333,20 @@ export function formatBackAt(iso: string) {
 }
 
 /**
- * Buttons for reaching a customer from the "Phone / Snap" box.
- * Phone -> Call + Text. Anything else -> their Snapchat ("snap: name" or
- * "@name" both work; the username is the last word).
+ * Buttons for reaching a customer. Phone -> Call + Text,
+ * Instagram -> their profile, Snapchat -> their Snap.
  */
 export function contactLinks(contact: string): { label: string; href: string }[] {
-  if (isPhoneContact(contact)) {
+  const c = parseContactString(contact);
+  if (!c) return [];
+  if (c.type === 'phone') {
     return [
-      { label: 'Call', href: `tel:${contact}` },
-      { label: 'Text', href: `sms:${contact}` },
+      { label: 'Call', href: `tel:${c.value}` },
+      { label: 'Text', href: `sms:${c.value}` },
     ];
   }
-  const user = (contact.match(/@?([A-Za-z0-9._-]{2,30})\s*$/)?.[1] ?? '').replace(/^@/, '');
-  return user ? [{ label: 'Snap', href: `https://www.snapchat.com/add/${encodeURIComponent(user)}` }] : [];
+  if (c.type === 'ig') return [{ label: 'Instagram', href: `https://instagram.com/${encodeURIComponent(c.value)}` }];
+  return [{ label: 'Snap', href: `https://www.snapchat.com/add/${encodeURIComponent(c.value)}` }];
 }
 
 export function directionsUrl(address: string) {

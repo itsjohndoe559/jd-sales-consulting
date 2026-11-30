@@ -12,7 +12,8 @@ import {
   MAX_QTY_PER_ITEM,
   ORDER_PAYMENT_OPTIONS,
   cartKey,
-  normalizeContact,
+  normalizeAccountContact,
+  type ContactType,
   quoteOrder,
   type OrderPaymentMethod,
   type StoreStatus,
@@ -20,8 +21,21 @@ import {
 import { CartIcon, OrderHeader, ProgressBar } from './OrderChrome';
 import PaymentEmblem from './PaymentEmblem';
 import MiniMap from './MiniMap';
-import PastOrders from './PastOrders';
-import { Chip, Field, OpenSign, Price, ProductImage, Row, Sheet, StoreSignModal, Stepper } from './OrderUI';
+import AccountCard from './AccountCard';
+import type { AccountView } from '@/lib/customers';
+import {
+  Chip,
+  ContactInput,
+  Field,
+  OpenSign,
+  Price,
+  ProductImage,
+  Row,
+  Sheet,
+  StoreSignModal,
+  Stepper,
+  formatPhoneTyping,
+} from './OrderUI';
 
 type MenuItem = {
   sku: string;
@@ -55,11 +69,12 @@ type Draft = {
   city: string;
   name: string;
   street: string;
-  phone: string;
+  contactType: ContactType;
+  phone: string; // contact as typed: (559) 555-1234 or a username
   notes: string;
 };
 
-const EMPTY_DRAFT: Draft = { cart: {}, name: '', city: '', street: '', phone: '', notes: '' };
+const EMPTY_DRAFT: Draft = { cart: {}, name: '', city: '', street: '', contactType: 'phone', phone: '', notes: '' };
 
 function splitKey(key: string) {
   const i = key.indexOf('::');
@@ -98,6 +113,8 @@ export default function OrderForm() {
   const [menuError, setMenuError] = useState('');
   const [store, setStore] = useState<StoreStatus>({ isOpen: true, backAt: null });
   const [d, setD] = useState<Draft>(EMPTY_DRAFT);
+  // undefined = loading, null = logged out
+  const [account, setAccount] = useState<AccountView | null | undefined>(undefined);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>(null);
@@ -122,6 +139,35 @@ export default function OrderForm() {
     setD((prev) => ({ ...prev, cart: sanitizeCart(prev.cart, items) }));
     return true;
   }, []);
+
+  /** Logged in: fill name + contact (never the address - people order from different spots). */
+  const prefillFrom = useCallback((a: AccountView) => {
+    setD((prev) => ({
+      ...prev,
+      name: prev.name.trim() ? prev.name : a.name,
+      contactType: prev.phone.trim() ? prev.contactType : a.contactType,
+      phone: prev.phone.trim() ? prev.phone : a.contactType === 'phone' ? formatPhoneTyping(a.contact) : a.contact,
+    }));
+  }, []);
+
+  useEffect(() => {
+    fetch('/api/order/account', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((res) => {
+        setAccount(res.account ?? null);
+        if (res.account) prefillFrom(res.account);
+      })
+      .catch(() => setAccount(null));
+  }, [prefillFrom]);
+
+  async function logOut() {
+    try {
+      await fetch('/api/order/account/logout', { method: 'POST' });
+    } catch {}
+    setAccount(null);
+    setD((prev) => ({ ...prev, name: '', phone: '', contactType: 'phone' }));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
 
   // Load menu + any saved draft (survives a refresh mid-order).
   useEffect(() => {
@@ -238,7 +284,7 @@ export default function OrderForm() {
   if (!d.name.trim()) missing.push('Name');
   if (!d.city) missing.push('City');
   if (d.street.trim().length < 4) missing.push('Address');
-  if (!normalizeContact(d.phone)) missing.push('Phone/Snap');
+  if (!normalizeAccountContact(d.contactType, d.phone)) missing.push(d.contactType === 'phone' ? 'Phone' : 'Username');
   const addressDone = missing.length === 0;
   const canSubmit = unitCount > 0 && addressDone && !!method && !submitting;
 
@@ -284,7 +330,8 @@ export default function OrderForm() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          phone: d.phone,
+          contact_type: d.contactType,
+          contact: d.phone,
           address: d.street,
           city: d.city,
           name: d.name,
@@ -343,7 +390,13 @@ export default function OrderForm() {
       <main className="max-w-2xl mx-auto px-4 pt-5 pb-36">
         {step === 'items' && (
           <>
-            <PastOrders />
+            <AccountCard
+              account={account}
+              onLoggedIn={(a) => {
+                setAccount(a);
+                prefillFrom(a);
+              }}
+            />
 
             <div className="grid grid-cols-[4.5rem_1fr_4.5rem] items-center gap-1 mb-4">
               <button
@@ -479,6 +532,15 @@ export default function OrderForm() {
                 );
               })}
             </div>
+
+            {account && (
+              <button
+                onClick={logOut}
+                className="mt-10 w-full rounded-full py-3 text-sm font-extrabold tracking-widest bg-jdred text-white active:scale-[.99] transition-transform"
+              >
+                LOG OUT
+              </button>
+            )}
           </>
         )}
 
@@ -516,16 +578,12 @@ export default function OrderForm() {
                   className={inputCls}
                 />
               </Field>
-              <Field label="Phone / Snap">
-                <input
+              <Field label="Contact">
+                <ContactInput
+                  type={d.contactType}
                   value={d.phone}
-                  onChange={(e) => set('phone', e.target.value)}
-                  autoComplete="tel"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  placeholder="(559) 555-1234 Or @Username"
-                  className={inputCls}
+                  onType={(t) => set('contactType', t)}
+                  onValue={(v) => set('phone', v)}
                 />
               </Field>
               <Field label="Notes (Optional)">

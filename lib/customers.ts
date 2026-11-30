@@ -1,0 +1,154 @@
+// CUSTOMER ACCOUNTS - server only. No passwords: an account is a contact
+// (phone / Instagram / Snapchat) + name, created on a contact's first
+// order. "Logged in" = a signed, httpOnly cookie holding the customer id.
+//
+// The cookie is signed with a key DERIVED from SESSION_SECRET (not the raw
+// secret) and carries its own audience, so a customer cookie can never pass
+// as the dashboard's admin session (lib/session.ts) or vice versa.
+
+import { SignJWT, jwtVerify } from 'jose';
+import type { NextResponse } from 'next/server';
+import { supabaseServer } from './supabase';
+import { itemLabel, type ContactType, type Order, type OrderStatus } from './orders';
+
+export const CUSTOMER_COOKIE = 'jd_customer';
+const AUDIENCE = 'jd-customer';
+const MAX_AGE = 60 * 60 * 24 * 365; // 1 year
+
+function key() {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) throw new Error('Missing SESSION_SECRET env var.');
+  return new TextEncoder().encode(`${secret}::customer-accounts`);
+}
+
+export async function customerToken(customerId: string) {
+  return new SignJWT({ cid: customerId })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setAudience(AUDIENCE)
+    .setIssuedAt()
+    .setExpirationTime('365d')
+    .sign(key());
+}
+
+export async function customerIdFromToken(token: string | undefined): Promise<string | null> {
+  if (!token) return null;
+  try {
+    const { payload } = await jwtVerify(token, key(), { audience: AUDIENCE });
+    return typeof payload.cid === 'string' ? payload.cid : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function setCustomerCookie(res: NextResponse, customerId: string) {
+  res.cookies.set(CUSTOMER_COOKIE, await customerToken(customerId), {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: MAX_AGE,
+  });
+}
+
+export function clearCustomerCookie(res: NextResponse) {
+  res.cookies.set(CUSTOMER_COOKIE, '', { path: '/', maxAge: 0 });
+}
+
+export type CustomerRow = {
+  id: string;
+  contact_type: ContactType;
+  contact: string;
+  name: string;
+};
+
+export async function findCustomer(type: ContactType, contact: string): Promise<CustomerRow | null> {
+  const sb = supabaseServer();
+  const { data, error } = await sb
+    .from('customers')
+    .select('id, contact_type, contact, name')
+    .eq('contact_type', type)
+    .eq('contact', contact)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as CustomerRow) ?? null;
+}
+
+export async function getCustomer(id: string): Promise<CustomerRow | null> {
+  const sb = supabaseServer();
+  const { data, error } = await sb.from('customers').select('id, contact_type, contact, name').eq('id', id).maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as CustomerRow) ?? null;
+}
+
+/** Create the account on a first order, or refresh its name + last order time. */
+export async function upsertCustomerForOrder(type: ContactType, contact: string, name: string) {
+  const sb = supabaseServer();
+  const now = new Date().toISOString();
+  const existing = await findCustomer(type, contact);
+  if (existing) {
+    const update: Record<string, unknown> = { last_order_at: now, updated_at: now };
+    if (name) update.name = name;
+    await sb.from('customers').update(update).eq('id', existing.id);
+    return existing.id;
+  }
+  const { data, error } = await sb
+    .from('customers')
+    .insert({ contact_type: type, contact, name, last_order_at: now })
+    .select('id')
+    .single();
+  if (error) {
+    // Two orders at once from the same contact - the other insert won.
+    const again = await findCustomer(type, contact);
+    if (again) return again.id;
+    throw new Error(error.message);
+  }
+  return data.id as string;
+}
+
+/**
+ * What the customer's profile card may show. Deliberately small: no
+ * address, no order history beyond the latest order - anyone who knows a
+ * phone number or username can "log in" as it.
+ */
+export type AccountView = {
+  name: string;
+  contactType: ContactType;
+  contact: string;
+  recentOrder: {
+    token: string;
+    orderNumber: number;
+    total: number;
+    items: string[];
+    status: OrderStatus;
+    createdAt: string;
+  } | null;
+};
+
+export async function accountView(c: CustomerRow): Promise<AccountView> {
+  const sb = supabaseServer();
+  const { data } = await sb
+    .from('orders')
+    .select('public_token, order_number, total, items, status, created_at')
+    .eq('customer_id', c.id)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const o = data as (Pick<Order, 'public_token' | 'order_number' | 'total' | 'items' | 'status' | 'created_at'>) | null;
+  // Item names without flavors, each once, in order.
+  const items = o ? Array.from(new Set(o.items.map((i) => itemLabel({ ...i, flavor: undefined })))) : [];
+  return {
+    name: c.name,
+    contactType: c.contact_type,
+    contact: c.contact,
+    recentOrder: o
+      ? {
+          token: o.public_token,
+          orderNumber: o.order_number,
+          total: Number(o.total),
+          items,
+          status: o.status,
+          createdAt: o.created_at,
+        }
+      : null,
+  };
+}

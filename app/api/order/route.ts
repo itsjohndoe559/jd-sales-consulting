@@ -14,12 +14,17 @@ import {
   MAX_QTY_PER_ITEM,
   paymentOption,
   cartKey,
-  normalizeContact,
+  CONTACT_TYPES,
+  contactString,
+  normalizeAccountContact,
+  parseContactString,
+  type ContactType,
   parseFlavors,
   quoteOrder,
   type OrderItem,
 } from '@/lib/orders';
 import type { Product } from '@/lib/types';
+import { setCustomerCookie, upsertCustomerForOrder } from '@/lib/customers';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -48,15 +53,31 @@ export async function POST(req: NextRequest) {
   // while Johnny is out so he can stack them for his next run.
 
   const customer_name = clean(body.name, 80); // optional - the form no longer asks
-  // "Phone / Snap" - a 10-digit phone, or a Snapchat username as typed.
-  const phone = normalizeContact(typeof body.phone === 'string' ? body.phone : '') ?? '';
+  // Contact = the account key: phone (10 digits) / Instagram / Snapchat username.
+  // Older clients send just `phone` (free text) - treat that as before.
+  let contactType: ContactType = CONTACT_TYPES.includes(body.contact_type as ContactType)
+    ? (body.contact_type as ContactType)
+    : 'phone';
+  const rawContact = typeof body.contact === 'string' ? body.contact : typeof body.phone === 'string' ? body.phone : '';
+  let accountContact = normalizeAccountContact(contactType, rawContact);
+  if (!accountContact && body.contact_type === undefined) {
+    // legacy free-text box: a phone number or a username
+    const legacy = parseContactString(clean(rawContact, 60));
+    if (legacy && normalizeAccountContact(legacy.type, legacy.value)) {
+      contactType = legacy.type;
+      accountContact = legacy.value;
+    }
+  }
+  const phone = accountContact ? contactString(contactType, accountContact) : '';
   const address_line = clean(body.address, 200);
   const city = clean(body.city, 60);
   const zip = clean(body.zip, 10);
   const notes = clean(body.notes, 500) || null;
   const method = clean(body.payment_method, 20);
 
-  if (!phone) return bad('Please Enter A 10-Digit Phone Number Or Your Snapchat.');
+  if (!phone) {
+    return bad(contactType === 'phone' ? 'Please Enter A 10-Digit Phone Number.' : 'Please Enter Your Username.');
+  }
   if (address_line.length < 4) return bad('Please Enter Your Street Address.');
   if (!DELIVERY_CITIES.includes(city)) return bad("Sorry, We Don't Deliver To That City.");
   if (zip && !/^\d{5}$/.test(zip)) return bad('Please Enter A 5-Digit ZIP Code.'); // optional now
@@ -146,6 +167,15 @@ export async function POST(req: NextRequest) {
   const quote = quoteOrder(items, city, payment.method);
   const public_token = randomBytes(16).toString('hex');
 
+  // The account is created on a contact's first order (and logged in below).
+  // An accounts hiccup must never block the order itself.
+  let customer_id: string | null = null;
+  try {
+    customer_id = await upsertCustomerForOrder(contactType, accountContact as string, customer_name);
+  } catch (e) {
+    console.error('Customer account upsert failed:', e);
+  }
+
   const { data: order, error } = await sb
     .from('orders')
     .insert({
@@ -162,6 +192,7 @@ export async function POST(req: NextRequest) {
       payment_fee: quote.paymentFee,
       total: quote.total,
       payment_method: payment.method,
+      ...(customer_id ? { customer_id } : {}),
     })
     .select('order_number, created_at')
     .single();
@@ -197,5 +228,7 @@ export async function POST(req: NextRequest) {
     console.error('Order notification email failed:', e);
   }
 
-  return NextResponse.json({ token: public_token, order_number: order.order_number });
+  const res = NextResponse.json({ token: public_token, order_number: order.order_number });
+  if (customer_id) await setCustomerCookie(res, customer_id); // auto-login
+  return res;
 }

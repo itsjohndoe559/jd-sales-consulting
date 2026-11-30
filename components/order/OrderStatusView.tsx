@@ -9,6 +9,7 @@ import {
   STATUS_LABELS,
   STATUS_STEPS,
   contactDisplay,
+  parseContactString,
   type OrderStatus,
   type PublicOrder,
   type StoreStatus,
@@ -16,7 +17,7 @@ import {
 import { OpenSign, SnapchatBadge, StoreSignModal } from './OrderUI';
 import { OrderHeader, ProgressBar } from './OrderChrome';
 import PaymentEmblem from './PaymentEmblem';
-import { addOrderToken, removeOrderToken } from '@/lib/orderHistory';
+import { addOrderToken, getOrderTokens, removeOrderToken } from '@/lib/orderHistory';
 
 const POLL_VISIBLE_MS = 10_000;
 const POLL_HIDDEN_MS = 30_000;
@@ -57,8 +58,11 @@ async function showSystemNotification(title: string, body: string, url: string, 
   } catch {}
 }
 
-export default function OrderStatusView({ token }: { token: string }) {
+export default function OrderStatusView({ token, fromAccount }: { token: string; fromAccount?: boolean }) {
   const [order, setOrder] = useState<PublicOrder | null>(null);
+  // Accounts have no password, so an order opened from the account card on a
+  // device that didn't place / open it before shows the city, not the street.
+  const [knownDevice] = useState(() => !fromAccount || (typeof window !== 'undefined' && getOrderTokens().includes(token)));
   const [error, setError] = useState('');
   const [toast, setToast] = useState<{ title: string; body: string; status: OrderStatus } | null>(null);
   const [alerts, setAlerts] = useState<AlertState>('unsupported');
@@ -101,7 +105,7 @@ export default function OrderStatusView({ token }: { token: string }) {
       lastStatus.current = next.status;
       setOrder(next);
       if (data.store) setStore(data.store);
-      addOrderToken(token);
+      if (knownDevice) addOrderToken(token);
       setError('');
     } catch {
       // Keep showing the last known status; next poll retries.
@@ -234,8 +238,10 @@ export default function OrderStatusView({ token }: { token: string }) {
         <section className="card p-4 text-sm leading-relaxed">
           {!finished && order.phone && (
             <p className="mb-3">
-              We Will Text You At <span className="font-semibold text-white">{contactDisplay(order.phone)}</span> To
-              Confirm!
+              {parseContactString(order.phone)?.type === 'phone' || !parseContactString(order.phone)
+                ? 'We Will Text You At '
+                : `We Will Message You On ${parseContactString(order.phone)?.type === 'ig' ? 'Instagram' : 'Snapchat'} At `}
+              <span className="font-semibold text-white">{contactDisplay(order.phone)}</span> To Confirm!
             </p>
           )}
           <div className="flex items-center gap-2.5 flex-wrap">
@@ -343,8 +349,7 @@ export default function OrderStatusView({ token }: { token: string }) {
           <h2 className="font-semibold mb-2">Delivering To</h2>
           {order.customer_name && <div>{order.customer_name}</div>}
           <div className="text-slate">
-            {order.address_line}, {order.city}
-            {order.zip ? ` ${order.zip}` : ''}
+            {knownDevice ? `${order.address_line}, ${order.city}${order.zip ? ` ${order.zip}` : ''}` : order.city}
           </div>
         </section>
 

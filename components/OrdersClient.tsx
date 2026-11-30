@@ -11,6 +11,7 @@ import {
   formatPhone,
   isPhoneContact,
   contactLinks,
+  contactLabel,
   directionsUrl,
   type Order,
   type OrderAction,
@@ -255,11 +256,7 @@ function OrderCard({
   const isOpen = OPEN_STATUSES.includes(o.status);
   const address = `${o.address_line}, ${o.city}, CA${o.zip ? ` ${o.zip}` : ''}`;
   const units = o.items.reduce((s, i) => s + i.qty, 0);
-  const contact = isPhoneContact(o.phone)
-    ? formatPhone(o.phone)
-    : /^\s*(snap|sc)/i.test(o.phone)
-    ? o.phone
-    : `Snap: ${o.phone}`;
+  const contact = contactLabel(o.phone);
 
   return (
     <div className="card overflow-hidden" style={{ borderLeft: `4px solid ${ACCENT[o.status]}` }}>
