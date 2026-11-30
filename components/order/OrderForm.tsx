@@ -21,7 +21,7 @@ import {
 import { CartIcon, OrderHeader, ProgressBar } from './OrderChrome';
 import PaymentEmblem from './PaymentEmblem';
 import MiniMap from './MiniMap';
-import AccountCard from './AccountCard';
+import AccountCard, { LogInButton, LoginSheet } from './AccountCard';
 import type { AccountView } from '@/lib/customers';
 import {
   Chip,
@@ -115,6 +115,7 @@ export default function OrderForm() {
   const [d, setD] = useState<Draft>(EMPTY_DRAFT);
   // undefined = loading, null = logged out
   const [account, setAccount] = useState<AccountView | null | undefined>(undefined);
+  const [loginOpen, setLoginOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>(null);
@@ -371,6 +372,7 @@ export default function OrderForm() {
     <>
       <div className="sticky top-0 z-30 bg-ink/95 backdrop-blur border-b border-line">
         <OrderHeader
+          center={account === null && <LogInButton onClick={() => setLoginOpen(true)} />}
           right={
             <button
               onClick={() => setCartOpen(true)}
@@ -390,13 +392,7 @@ export default function OrderForm() {
       <main className="max-w-2xl mx-auto px-4 pt-5 pb-36">
         {step === 'items' && (
           <>
-            <AccountCard
-              account={account}
-              onLoggedIn={(a) => {
-                setAccount(a);
-                prefillFrom(a);
-              }}
-            />
+            {account && <AccountCard account={account} />}
 
             <div className="grid grid-cols-[4.5rem_1fr_4.5rem] items-center gap-1 mb-4">
               <button
@@ -870,6 +866,16 @@ export default function OrderForm() {
           </div>
         )}
       </Sheet>
+
+      <LoginSheet
+        open={loginOpen}
+        onClose={() => setLoginOpen(false)}
+        onLoggedIn={(a) => {
+          setLoginOpen(false);
+          setAccount(a);
+          prefillFrom(a);
+        }}
+      />
 
       {/* Open / closed sign pop-up */}
       <StoreSignModal

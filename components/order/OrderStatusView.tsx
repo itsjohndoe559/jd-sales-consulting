@@ -240,7 +240,7 @@ export default function OrderStatusView({ token, fromAccount }: { token: string;
             <p className="mb-3">
               {parseContactString(order.phone)?.type === 'phone' || !parseContactString(order.phone)
                 ? 'We Will Text You At '
-                : `We Will Message You On ${parseContactString(order.phone)?.type === 'ig' ? 'Instagram' : 'Snapchat'} At `}
+                : `We Will DM Your ${parseContactString(order.phone)?.type === 'ig' ? 'Instagram' : 'Snapchat'} `}
               <span className="font-semibold text-white">{contactDisplay(order.phone)}</span> To Confirm!
             </p>
           )}

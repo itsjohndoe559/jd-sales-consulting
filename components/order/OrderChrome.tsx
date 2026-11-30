@@ -3,9 +3,10 @@
 // Menu -> Contact (address etc.) -> Payment -> Delivery (the order status page).
 export const ORDER_STEPS = ['Menu', 'Contact', 'Payment', 'Delivery'] as const;
 
-export function OrderHeader({ right }: { right?: React.ReactNode }) {
+export function OrderHeader({ right, center }: { right?: React.ReactNode; center?: React.ReactNode }) {
   return (
-    <div className="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
+    <div className="relative max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
+      {center && <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">{center}</div>}
       <div className="text-2xl font-bold leading-none" aria-label="JD">
         <span className="text-jdred">J</span>
         <span className="text-jdgreen">D</span>

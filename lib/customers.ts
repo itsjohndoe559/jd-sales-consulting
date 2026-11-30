@@ -105,50 +105,55 @@ export async function upsertCustomerForOrder(type: ContactType, contact: string,
   return data.id as string;
 }
 
+/** One order as the customer's own account may show it (no address, no contact). */
+export type AccountOrder = {
+  token: string;
+  orderNumber: number;
+  total: number;
+  items: string[]; // item tags, each once, no flavors
+  status: OrderStatus;
+  createdAt: string;
+};
+
 /**
  * What the customer's profile card may show. Deliberately small: no
- * address, no order history beyond the latest order - anyone who knows a
- * phone number or username can "log in" as it.
+ * address - anyone who knows a phone number or username can "log in" as it.
  */
 export type AccountView = {
   name: string;
   contactType: ContactType;
   contact: string;
-  recentOrder: {
-    token: string;
-    orderNumber: number;
-    total: number;
-    items: string[];
-    status: OrderStatus;
-    createdAt: string;
-  } | null;
+  orderCount: number;
+  recentOrder: AccountOrder | null;
+  /** Newest first, up to PAST_ORDERS_LIMIT - for the "See Past Orders" sheet. */
+  orders: AccountOrder[];
 };
+
+const PAST_ORDERS_LIMIT = 50;
 
 export async function accountView(c: CustomerRow): Promise<AccountView> {
   const sb = supabaseServer();
-  const { data } = await sb
+  const { data, count } = await sb
     .from('orders')
-    .select('public_token, order_number, total, items, status, created_at')
+    .select('public_token, order_number, total, items, status, created_at', { count: 'exact' })
     .eq('customer_id', c.id)
     .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const o = data as (Pick<Order, 'public_token' | 'order_number' | 'total' | 'items' | 'status' | 'created_at'>) | null;
-  // Item names without flavors, each once, in order.
-  const items = o ? Array.from(new Set(o.items.map((i) => itemLabel({ ...i, flavor: undefined })))) : [];
+    .limit(PAST_ORDERS_LIMIT);
+  const rows = (data ?? []) as Pick<Order, 'public_token' | 'order_number' | 'total' | 'items' | 'status' | 'created_at'>[];
+  const orders: AccountOrder[] = rows.map((o) => ({
+    token: o.public_token,
+    orderNumber: o.order_number,
+    total: Number(o.total),
+    items: Array.from(new Set(o.items.map((i) => itemLabel({ ...i, flavor: undefined })))),
+    status: o.status,
+    createdAt: o.created_at,
+  }));
   return {
     name: c.name,
     contactType: c.contact_type,
     contact: c.contact,
-    recentOrder: o
-      ? {
-          token: o.public_token,
-          orderNumber: o.order_number,
-          total: Number(o.total),
-          items,
-          status: o.status,
-          createdAt: o.created_at,
-        }
-      : null,
+    orderCount: count ?? orders.length,
+    recentOrder: orders[0] ?? null,
+    orders,
   };
 }

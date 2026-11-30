@@ -357,21 +357,6 @@ export function InstagramBadge({ size = 28 }: { size?: number }) {
   );
 }
 
-/** Generic person avatar for the account card (not editable). */
-export function Avatar({ size = 48 }: { size?: number }) {
-  return (
-    <span
-      className="inline-flex items-center justify-center rounded-full shrink-0 bg-paper border border-line text-slate overflow-hidden"
-      style={{ width: size, height: size }}
-      aria-hidden="true"
-    >
-      <svg viewBox="0 0 24 24" width={size * 0.82} height={size * 0.82} fill="currentColor" className="translate-y-[12%]">
-        <circle cx="12" cy="8" r="4.2" />
-        <path d="M3.5 21c.8-4.4 4.2-7 8.5-7s7.7 2.6 8.5 7z" />
-      </svg>
-    </span>
-  );
-}
 
 export function ContactBadge({ type, size = 28 }: { type: 'phone' | 'ig' | 'snap'; size?: number }) {
   if (type === 'ig') return <InstagramBadge size={size} />;
