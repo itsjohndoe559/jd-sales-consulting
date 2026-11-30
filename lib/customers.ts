@@ -59,13 +59,14 @@ export type CustomerRow = {
   contact_type: ContactType;
   contact: string;
   name: string;
+  avatar_url?: string | null; // customer-avatars bucket (column added by customers.sql)
 };
 
 export async function findCustomer(type: ContactType, contact: string): Promise<CustomerRow | null> {
   const sb = supabaseServer();
   const { data, error } = await sb
     .from('customers')
-    .select('id, contact_type, contact, name')
+    .select('*')
     .eq('contact_type', type)
     .eq('contact', contact)
     .maybeSingle();
@@ -75,7 +76,7 @@ export async function findCustomer(type: ContactType, contact: string): Promise<
 
 export async function getCustomer(id: string): Promise<CustomerRow | null> {
   const sb = supabaseServer();
-  const { data, error } = await sb.from('customers').select('id, contact_type, contact, name').eq('id', id).maybeSingle();
+  const { data, error } = await sb.from('customers').select('*').eq('id', id).maybeSingle();
   if (error) throw new Error(error.message);
   return (data as CustomerRow) ?? null;
 }
@@ -105,12 +106,16 @@ export async function upsertCustomerForOrder(type: ContactType, contact: string,
   return data.id as string;
 }
 
+/** One order line as the account shows it (and Order Again re-adds it). */
+export type AccountOrderLine = { sku: string; tag: string; flavor: string; qty: number };
+
 /** One order as the customer's own account may show it (no address, no contact). */
 export type AccountOrder = {
   token: string;
   orderNumber: number;
   total: number;
   items: string[]; // item tags, each once, no flavors
+  lines: AccountOrderLine[];
   status: OrderStatus;
   createdAt: string;
 };
@@ -123,9 +128,10 @@ export type AccountView = {
   name: string;
   contactType: ContactType;
   contact: string;
+  avatarUrl: string | null;
   orderCount: number;
   recentOrder: AccountOrder | null;
-  /** Newest first, up to PAST_ORDERS_LIMIT - for the "See Past Orders" sheet. */
+  /** Newest first, up to PAST_ORDERS_LIMIT - for the "View Past Orders" sheet. */
   orders: AccountOrder[];
 };
 
@@ -145,6 +151,7 @@ export async function accountView(c: CustomerRow): Promise<AccountView> {
     orderNumber: o.order_number,
     total: Number(o.total),
     items: Array.from(new Set(o.items.map((i) => itemLabel({ ...i, flavor: undefined })))),
+    lines: o.items.map((i) => ({ sku: i.sku, tag: i.tag || i.name, flavor: i.flavor ?? '', qty: i.qty })),
     status: o.status,
     createdAt: o.created_at,
   }));
@@ -152,8 +159,43 @@ export async function accountView(c: CustomerRow): Promise<AccountView> {
     name: c.name,
     contactType: c.contact_type,
     contact: c.contact,
+    avatarUrl: c.avatar_url ?? null,
     orderCount: count ?? orders.length,
     recentOrder: orders[0] ?? null,
     orders,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Login rate limit (login_attempts table). Only FAILED lookups count, so a
+// customer typing their own number never gets locked out by successes.
+// ---------------------------------------------------------------------------
+
+export const LOGIN_FAILS_PER_HOUR = 10;
+
+export function clientIp(headers: Headers) {
+  return (headers.get('x-forwarded-for')?.split(',')[0] || headers.get('x-real-ip') || 'unknown').trim().slice(0, 64);
+}
+
+/** True when this IP has hit the failed-login cap. Fails open if the table isn't there. */
+export async function loginLimited(ip: string) {
+  try {
+    const sb = supabaseServer();
+    const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const { count, error } = await sb
+      .from('login_attempts')
+      .select('id', { count: 'exact', head: true })
+      .eq('ip', ip)
+      .gte('created_at', since);
+    if (error) return false;
+    return (count ?? 0) >= LOGIN_FAILS_PER_HOUR;
+  } catch {
+    return false;
+  }
+}
+
+export async function recordFailedLogin(ip: string) {
+  try {
+    await supabaseServer().from('login_attempts').insert({ ip });
+  } catch {}
 }

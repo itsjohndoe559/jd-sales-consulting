@@ -22,7 +22,7 @@ import { CartIcon, OrderHeader, ProgressBar } from './OrderChrome';
 import PaymentEmblem from './PaymentEmblem';
 import MiniMap from './MiniMap';
 import AccountCard, { LogInButton, LoginSheet } from './AccountCard';
-import type { AccountView } from '@/lib/customers';
+import type { AccountOrderLine, AccountView } from '@/lib/customers';
 import {
   Chip,
   ContactInput,
@@ -122,6 +122,7 @@ export default function OrderForm() {
   const [sort, setSort] = useState<Sort>('az');
   const [flavorSku, setFlavorSku] = useState<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
+  const [cartNote, setCartNote] = useState('');
   const [closedOpen, setClosedOpen] = useState(false);
   const [website, setWebsite] = useState(''); // honeypot
   const [method, setMethod] = useState<OrderPaymentMethod | null>(null);
@@ -290,6 +291,27 @@ export default function OrderForm() {
   const canSubmit = unitCount > 0 && addressDone && !!method && !submitting;
 
   /** Set one SKU + flavor line, keeping the SKU's total under its cap. */
+  /** Order Again: add a past order's items back (what's still in stock), then show the cart. */
+  function orderAgain(lines: AccountOrderLine[]) {
+    if (!menu) return;
+    const bySku = new Map(menu.map((m) => [m.sku, m]));
+    const cart = { ...d.cart };
+    for (const l of lines) {
+      const m = bySku.get(l.sku);
+      if (!m || m.available <= 0) continue;
+      if (m.flavors.length ? !m.flavors.includes(l.flavor) : !!l.flavor) continue;
+      const key = cartKey(m.sku, l.flavor);
+      cart[key] = (cart[key] ?? 0) + l.qty;
+    }
+    const fitted = sanitizeCart(cart, menu); // respects stock + 10-per-item
+    const count = (c: Record<string, number>) => Object.values(c).reduce((s2, q) => s2 + q, 0);
+    const added = count(fitted) - count(d.cart);
+    const wanted = lines.reduce((s2, l) => s2 + l.qty, 0);
+    setD((prev) => ({ ...prev, cart: fitted }));
+    setCartNote(added < wanted ? 'SOME ITEMS FROM THAT ORDER ARE SOLD OUT' : '');
+    setCartOpen(true);
+  }
+
   function setLine(item: MenuItem, flavor: string, qty: number) {
     setD((prev) => {
       const key = cartKey(item.sku, flavor);
@@ -392,7 +414,13 @@ export default function OrderForm() {
       <main className="max-w-2xl mx-auto px-4 pt-5 pb-36">
         {step === 'items' && (
           <>
-            {account && <AccountCard account={account} />}
+            {account && (
+              <AccountCard
+                account={account}
+                onAvatar={(url) => setAccount((a) => (a ? { ...a, avatarUrl: url } : a))}
+                onOrderAgain={orderAgain}
+              />
+            )}
 
             <div className="grid grid-cols-[4.5rem_1fr_4.5rem] items-center gap-1 mb-4">
               <button
@@ -799,7 +827,10 @@ export default function OrderForm() {
       {/* Cart sheet */}
       <Sheet
         open={cartOpen}
-        onClose={() => setCartOpen(false)}
+        onClose={() => {
+          setCartOpen(false);
+          setCartNote('');
+        }}
         title={<div className="font-bold text-lg">Your Cart {unitCount > 0 && <span className="text-slate font-normal">({unitCount})</span>}</div>}
         footer={
           unitCount > 0 && (
@@ -824,6 +855,11 @@ export default function OrderForm() {
           )
         }
       >
+        {cartNote && (
+          <div className="mb-2 rounded-lg bg-[#F2A93B]/10 text-[#F2A93B] text-[11px] font-bold tracking-wide px-3 py-2 text-center">
+            {cartNote}
+          </div>
+        )}
         {cartLines.length === 0 ? (
           <div className="py-10 text-center">
             <div className="text-slate mx-auto w-fit mb-3">

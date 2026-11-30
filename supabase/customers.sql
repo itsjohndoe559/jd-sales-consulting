@@ -37,3 +37,18 @@ from customers c
 where o.customer_id is null
   and c.contact_type = 'phone'
   and c.contact = o.phone;
+
+-- Profile pictures (customers tap their avatar to set one).
+alter table customers add column if not exists avatar_url text;
+insert into storage.buckets (id, name, public)
+values ('customer-avatars', 'customer-avatars', true)
+on conflict (id) do update set public = true;
+
+-- Log-in rate limit: failed lookups per IP (max 10 / hour, see lib/customers.ts).
+create table if not exists login_attempts (
+  id bigint generated always as identity primary key,
+  ip text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_login_attempts_ip on login_attempts(ip, created_at);
+alter table login_attempts enable row level security;

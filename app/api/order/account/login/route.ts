@@ -4,7 +4,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { CONTACT_TYPES, normalizeAccountContact, type ContactType } from '@/lib/orders';
-import { accountView, findCustomer, setCustomerCookie } from '@/lib/customers';
+import { accountView, clientIp, findCustomer, loginLimited, recordFailedLogin, setCustomerCookie } from '@/lib/customers';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -20,9 +20,16 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   }
+  const ip = clientIp(req.headers);
+  if (await loginLimited(ip)) {
+    return NextResponse.json({ error: 'Too Many Tries. Please Wait An Hour Or Place An Order.' }, { status: 429 });
+  }
   try {
     const c = await findCustomer(type, contact);
-    if (!c) return NextResponse.json({ error: 'NO ACCOUNT FOUND', notFound: true }, { status: 404 });
+    if (!c) {
+      await recordFailedLogin(ip);
+      return NextResponse.json({ error: 'NO ACCOUNT FOUND', notFound: true }, { status: 404 });
+    }
     const res = NextResponse.json({ account: await accountView(c) });
     await setCustomerCookie(res, c.id);
     return res;
