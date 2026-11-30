@@ -144,6 +144,7 @@ export async function accountView(c: CustomerRow): Promise<AccountView> {
     .select('public_token, order_number, total, items, status, created_at', { count: 'exact' })
     .eq('customer_id', c.id)
     .order('created_at', { ascending: false })
+    .order('order_number', { ascending: false }) // same-second orders: newest number first
     .limit(PAST_ORDERS_LIMIT);
   const rows = (data ?? []) as Pick<Order, 'public_token' | 'order_number' | 'total' | 'items' | 'status' | 'created_at'>[];
   const orders: AccountOrder[] = rows.map((o) => ({

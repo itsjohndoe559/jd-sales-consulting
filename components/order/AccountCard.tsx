@@ -91,15 +91,16 @@ function OrderRow({
   className = '',
 }: {
   o: AccountOrder;
-  onOrderAgain: (lines: AccountOrderLine[]) => void;
+  /** Past Orders only - the current order on the card has no Order Again. */
+  onOrderAgain?: (lines: AccountOrderLine[]) => void;
   className?: string;
 }) {
   return (
     <div className={className}>
       <Link href={`/order/${o.token}?a=1`} className="block group">
         <div className="flex items-center justify-between gap-3">
-          <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${STATUS_CHIP[o.status]}`}>
-            {STATUS_LABELS[o.status]}
+          <span className={`text-[10px] font-bold tracking-widest px-2 py-0.5 rounded-full ${STATUS_CHIP[o.status]}`}>
+            {STATUS_LABELS[o.status].toUpperCase()}
           </span>
           <span className="text-xs text-slate tabular">{dateTimeShort(o.createdAt)}</span>
         </div>
@@ -115,6 +116,7 @@ function OrderRow({
           <span className="font-semibold tabular shrink-0 group-hover:text-white">{money(o.total)}</span>
         </div>
       </Link>
+      {onOrderAgain && (
       <div className="flex justify-end mt-2.5">
         <button
           onClick={() => onOrderAgain(o.lines)}
@@ -123,6 +125,7 @@ function OrderRow({
           ORDER AGAIN
         </button>
       </div>
+      )}
     </div>
   );
 }
@@ -233,7 +236,8 @@ export default function AccountCard({
             </div>
           </button>
         </div>
-        {o && <OrderRow o={o} onOrderAgain={onOrderAgain} className="px-4 py-3.5 border-t border-line" />}
+        {/* Current order = the single most recent one (no Order Again here). */}
+        {o && <OrderRow o={o} className="px-4 py-3.5 border-t border-line" />}
       </section>
 
       <Sheet
