@@ -6,7 +6,9 @@ import { money, dateTime } from '@/lib/format';
 import StoreStatusToggle from './StoreStatusToggle';
 import PaymentEmblem from './order/PaymentEmblem';
 import {
+  CANCEL_REASONS,
   OPEN_STATUSES,
+  type CancelReason,
   STATUS_LABELS,
   formatPhone,
   isPhoneContact,
@@ -50,15 +52,12 @@ export default function OrdersClient({ orders: initialOrders }: { orders: Order[
   const done = orders.filter((o) => !OPEN_STATUSES.includes(o.status));
   const list = tab === 'open' ? open : done;
 
-  async function act(order: Order, action: OrderAction) {
-    let reason: string | undefined;
-    if (action === 'cancel') {
-      const r = window.prompt(
-        `Cancel order #${order.order_number}? Optional note for the customer:`,
-        ''
-      );
-      if (r === null) return;
-      reason = r;
+  const [cancelFor, setCancelFor] = useState<Order | null>(null);
+
+  async function act(order: Order, action: OrderAction, reason?: CancelReason) {
+    if (action === 'cancel' && !reason) {
+      setCancelFor(order); // pick a reason first (CancelModal)
+      return;
     }
     // The sale is logged the first time an order goes On The Way (or straight
     // to Delivered), so confirm whichever step does it.
@@ -70,12 +69,7 @@ export default function OrdersClient({ orders: initialOrders }: { orders: Order[
       );
       if (!ok) return;
     }
-    if (action === 'cancel' && order.transaction_id) {
-      const ok = window.confirm(
-        `#${order.order_number} was already logged as a sale.\n\nCancelling voids that sale and puts the items back in inventory.`
-      );
-      if (!ok) return;
-    }
+    setCancelFor(null);
     setBusy(order.id);
     const res = await fetch(`/api/orders/${order.id}`, {
       method: 'PATCH',
@@ -132,6 +126,13 @@ export default function OrdersClient({ orders: initialOrders }: { orders: Order[
 
   return (
     <div className="max-w-3xl">
+      {cancelFor && (
+        <CancelModal
+          order={cancelFor}
+          onClose={() => setCancelFor(null)}
+          onConfirm={(reason) => act(cancelFor, 'cancel', reason)}
+        />
+      )}
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4 mb-5">
         <div>
@@ -266,6 +267,9 @@ function OrderCard({
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-lg font-bold">#{o.order_number}</span>
             <span className={`text-[11px] px-2 py-0.5 rounded-full ${STATUS_CHIP[o.status]}`}>{STATUS_LABELS[o.status]}</span>
+            {o.new_customer && o.status !== 'cancelled' && o.status !== 'delivered' && (
+              <span className="text-base font-extrabold tracking-wide text-jdred uppercase">New Customer</span>
+            )}
             {o.transaction_id && isOpen && (
               <span className="text-[10px] tracking-widest text-jdgreen border border-jdgreen/40 rounded-full px-2 py-0.5">SOLD</span>
             )}
@@ -384,6 +388,63 @@ function OrderCard({
           </button>
           <button onClick={onDelete} disabled={busy} className="text-slate rounded-full px-3 py-2 text-xs hover:text-jdred">
             Delete
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const REASON_HINT: Record<CancelReason, string> = {
+  'Changed Item': 'Customer Sees: Order Cancelled + Place Another Order',
+  'Not Verified': 'Customer Sees: You Are Not Verified - Message JD Sales',
+  Other: 'Customer Sees: Order Cancelled + Place Another Order',
+};
+
+/** Pick why an order is being cancelled - it decides what the customer sees. */
+function CancelModal({
+  order,
+  onClose,
+  onConfirm,
+}: {
+  order: Order;
+  onClose: () => void;
+  onConfirm: (reason: CancelReason) => void;
+}) {
+  const [reason, setReason] = useState<CancelReason | null>(order.new_customer ? 'Not Verified' : null);
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4" role="dialog" aria-modal="true">
+      <button aria-label="Close" onClick={onClose} className="absolute inset-0 bg-black/60" />
+      <div className="relative w-full max-w-sm card p-5 shadow-2xl">
+        <div className="text-lg font-bold">Cancel #{order.order_number}?</div>
+        {order.transaction_id && (
+          <p className="text-xs text-[#F2A93B] mt-1">Already Logged As A Sale - Cancelling Voids It And Puts The Items Back.</p>
+        )}
+        <div className="flex flex-col gap-2 mt-4">
+          {CANCEL_REASONS.map((r) => (
+            <button
+              key={r}
+              onClick={() => setReason(r)}
+              aria-pressed={reason === r}
+              className={`text-left rounded-xl border px-4 py-3 transition-colors ${
+                reason === r ? (r === 'Not Verified' ? 'border-jdred bg-jdred/10' : 'border-white/70 bg-white/5') : 'border-line hover:border-slate'
+              }`}
+            >
+              <div className={`font-bold ${r === 'Not Verified' ? 'text-jdred' : ''}`}>{r}</div>
+              <div className="text-[11px] text-slate mt-0.5">{REASON_HINT[r]}</div>
+            </button>
+          ))}
+        </div>
+        <div className="flex gap-2 mt-5">
+          <button onClick={onClose} className="flex-1 rounded-full border border-line py-2.5 text-sm hover:border-slate">
+            Keep Order
+          </button>
+          <button
+            onClick={() => reason && onConfirm(reason)}
+            disabled={!reason}
+            className="flex-1 rounded-full bg-jdred text-white py-2.5 text-sm font-semibold disabled:opacity-40"
+          >
+            Cancel Order
           </button>
         </div>
       </div>

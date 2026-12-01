@@ -9,6 +9,7 @@ import {
   STATUS_LABELS,
   STATUS_STEPS,
   contactDisplay,
+  isNotVerified,
   parseContactString,
   type OrderStatus,
   type PublicOrder,
@@ -221,12 +222,12 @@ export default function OrderStatusView({ token, fromAccount }: { token: string;
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="text-xs text-slate tracking-widest">ORDER #{order.order_number}</div>
-            <h1 className="text-2xl font-bold mt-1">
-              {cancelled ? 'Order Cancelled' : firstName ? `Thanks, ${firstName}!` : 'Thanks For Your Order!'}
-            </h1>
-            <p className={`mt-1 ${cancelled ? 'text-slate' : 'text-sm font-bold tracking-widest text-jdgreen'}`}>
-              {cancelled ? order.cancel_reason || 'Message Us If You Have Questions.' : STEP_COPY[order.status]}
-            </p>
+            {!cancelled && (
+              <>
+                <h1 className="text-2xl font-bold mt-1">{firstName ? `Thanks, ${firstName}!` : 'Thanks For Your Order!'}</h1>
+                <p className="mt-1 text-sm font-bold tracking-widest text-jdgreen">{STEP_COPY[order.status]}</p>
+              </>
+            )}
           </div>
           {store && !finished && (
             <div className="shrink-0 pt-1">
@@ -235,6 +236,45 @@ export default function OrderStatusView({ token, fromAccount }: { token: string;
           )}
         </div>
 
+        {cancelled && (
+          <section
+            className="card p-5 text-center"
+            style={{ borderColor: isNotVerified(order.cancel_reason) ? 'rgba(200,32,47,.6)' : undefined }}
+          >
+            <div className="text-lg font-extrabold tracking-wide text-jdred leading-snug">YOUR ORDER HAS BEEN CANCELLED</div>
+            {isNotVerified(order.cancel_reason) ? (
+              <>
+                <div className="mt-3 text-base font-extrabold tracking-widest">YOU ARE NOT VERIFIED</div>
+                <p className="mt-2 text-sm text-slate leading-relaxed">
+                  Please Have Whoever Sent You The Website Message JD Sales ASAP!
+                </p>
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/order"
+                  className="mt-4 inline-block bg-jdred text-white rounded-full px-6 py-2.5 text-sm font-extrabold tracking-widest active:scale-95 transition-transform"
+                >
+                  PLACE ANOTHER ORDER
+                </Link>
+                <div className="mt-4 flex items-center justify-center gap-2.5 flex-wrap text-sm">
+                  <span className="text-slate">Questions? Contact</span>
+                  <a
+                    href={SHOP_SNAPCHAT_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-2 rounded-full border border-line bg-paper pl-1 pr-3 py-1 font-semibold hover:border-slate transition-colors"
+                  >
+                    <SnapchatBadge size={24} />
+                    {SHOP_SNAPCHAT}
+                  </a>
+                </div>
+              </>
+            )}
+          </section>
+        )}
+
+        {!cancelled && (
         <section className="card p-4 text-sm leading-relaxed">
           {!finished && order.phone && (
             <p className="mb-3">
@@ -257,6 +297,7 @@ export default function OrderStatusView({ token, fromAccount }: { token: string;
             </a>
           </div>
         </section>
+        )}
 
         {!finished && alerts === 'default' && (
           <button
@@ -307,6 +348,17 @@ export default function OrderStatusView({ token, fromAccount }: { token: string;
           </section>
         )}
 
+        {!cancelled && (
+          <div className="flex justify-center">
+            <Link
+              href="/order"
+              className="bg-jdred text-white rounded-full px-7 py-2.5 text-sm font-extrabold tracking-widest active:scale-95 transition-transform"
+            >
+              BACK TO MENU
+            </Link>
+          </div>
+        )}
+
         <section className="card p-5 flex flex-col gap-1 text-sm">
           <div className="flex items-center gap-3 mb-1">
             <PaymentEmblem method={order.payment_method} size={32} />
@@ -353,9 +405,6 @@ export default function OrderStatusView({ token, fromAccount }: { token: string;
           </div>
         </section>
 
-        <Link href="/order" className="text-center text-sm text-slate underline">
-          Place Another Order
-        </Link>
       </div>
 
       <StoreSignModal

@@ -21,6 +21,8 @@ export type OrderEmailData = {
   total: number;
   paymentMethod: string;
   adminUrl: string;
+  /** No earlier delivered order from this customer - verify before driving out. */
+  newCustomer?: boolean;
 };
 
 const PAY_COLORS: Record<string, string> = {
@@ -49,7 +51,7 @@ export function buildOrderEmail(o: OrderEmailData) {
   const units = o.items.reduce((s, i) => s + i.qty, 0);
   const payColor = PAY_COLORS[o.paymentMethod] ?? '#14171A';
 
-  const subject = `New Order #${o.orderNumber} · ${money(o.total)} · ${o.city}`;
+  const subject = `${o.newCustomer ? 'NEW CUSTOMER · ' : ''}New Order #${o.orderNumber} · ${money(o.total)} · ${o.city}`;
 
   const itemRows = o.items
     .map(
@@ -107,6 +109,7 @@ export function buildOrderEmail(o: OrderEmailData) {
 
         <tr><td style="padding:16px 24px 4px;">
           <div style="background:#F8F9FA;border-radius:10px;padding:16px;">
+            ${o.newCustomer ? `<div style="font-size:18px;font-weight:800;color:#C8202F;letter-spacing:.5px;margin-bottom:10px;">NEW CUSTOMER</div>` : ''}
             <div style="font-size:11px;letter-spacing:1.5px;color:#8A93A0;font-weight:700;margin-bottom:8px;">DELIVER TO</div>
             ${o.customerName ? `<div style="font-size:15px;font-weight:700;color:#14171A;">${esc(o.customerName)}</div>` : ''}
             <a href="${mapsUrl}" style="font-size:15px;color:#14171A;text-decoration:none;font-weight:${o.customerName ? 400 : 700};">${esc(
@@ -157,7 +160,7 @@ export function buildOrderEmail(o: OrderEmailData) {
 </html>`;
 
   const text = [
-    `NEW ORDER #${o.orderNumber} - ${money(o.total)} (${o.paymentMethod})`,
+    `${o.newCustomer ? 'NEW CUSTOMER - ' : ''}NEW ORDER #${o.orderNumber} - ${money(o.total)} (${o.paymentMethod})`,
     '',
     'DELIVER TO',
     o.customerName || null,

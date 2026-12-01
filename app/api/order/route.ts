@@ -205,7 +205,18 @@ export async function POST(req: NextRequest) {
   try {
     const recipients = orderNotifyRecipients();
     if (recipients.length && process.env.RESEND_API_KEY) {
+      // New customer = nothing delivered to this account before (safety check for drivers).
+      let newCustomer = true;
+      if (customer_id) {
+        const { count } = await sb
+          .from('orders')
+          .select('id', { count: 'exact', head: true })
+          .eq('customer_id', customer_id)
+          .eq('status', 'delivered');
+        newCustomer = (count ?? 0) === 0;
+      }
       const { subject, html, text } = buildOrderEmail({
+        newCustomer,
         orderNumber: order.order_number,
         createdAt: order.created_at,
         customerName: customer_name,

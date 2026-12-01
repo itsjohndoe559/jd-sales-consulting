@@ -11,6 +11,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseServer } from '@/lib/supabase';
 import { recordSale } from '@/lib/sales';
 import {
+  CANCEL_REASONS,
   ORDER_ACTIONS,
   STATUS_TIMESTAMP,
   formatPhone,
@@ -81,7 +82,11 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   const update: Record<string, unknown> = { status: rule.to, updated_at: now };
   const tsField = STATUS_TIMESTAMP[rule.to];
   if (tsField) update[tsField] = now;
-  if (action === 'cancel') update.cancel_reason = body.reason?.trim().slice(0, 300) || null;
+  if (action === 'cancel') {
+    // One of the 3 Order Admin options; anything else counts as Other.
+    const r = (CANCEL_REASONS as readonly string[]).find((x) => x.toLowerCase() === (body.reason ?? '').trim().toLowerCase());
+    update.cancel_reason = r ?? 'Other';
+  }
 
   // Conditional on the status we just read, so a double-tap (or two
   // phones) can't move / log the same order twice.

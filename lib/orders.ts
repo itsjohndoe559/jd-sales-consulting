@@ -133,6 +133,8 @@ export type Order = {
   cancel_reason: string | null;
   transaction_id: string | null;
   customer_id?: string | null; // customers.id (accounts)
+  /** Added by getOrders/getOpenOrders: no earlier DELIVERED order for this customer. */
+  new_customer?: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -352,4 +354,16 @@ export function contactLinks(contact: string): { label: string; href: string }[]
 
 export function directionsUrl(address: string) {
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`;
+}
+
+// ---------------------------------------------------------------------------
+// Cancel reasons (Order Admin -> Cancel). Stored as orders.cancel_reason.
+// ---------------------------------------------------------------------------
+
+export const CANCEL_REASONS = ['Changed Item', 'Not Verified', 'Other'] as const;
+export type CancelReason = (typeof CANCEL_REASONS)[number];
+
+/** Older free-text reasons count as "Other". */
+export function isNotVerified(reason: string | null | undefined) {
+  return (reason ?? '').trim().toLowerCase() === 'not verified';
 }

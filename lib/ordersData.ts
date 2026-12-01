@@ -39,7 +39,7 @@ export async function getAvailable(): Promise<Record<string, number>> {
 
 export async function getOrders(): Promise<Order[]> {
   const sb = supabaseServer();
-  return fetchAll<Order>((from, to) =>
+  const orders = await fetchAll<Order>((from, to) =>
     sb
       .from('orders')
       .select('*')
@@ -47,6 +47,52 @@ export async function getOrders(): Promise<Order[]> {
       .order('id', { ascending: true })
       .range(from, to)
   );
+  return markNewCustomers(orders);
+}
+
+/**
+ * Flags each order whose customer has never had an order DELIVERED before
+ * it (so a customer whose first try was cancelled - e.g. Not Verified -
+ * still shows as new). Customers are matched by account, or by contact for
+ * orders from before accounts existed.
+ */
+export async function markNewCustomers(orders: Order[]): Promise<Order[]> {
+  if (orders.length === 0) return orders;
+  const sb = supabaseServer();
+  const keyOf = (o: Pick<Order, 'customer_id' | 'phone'>) => (o.customer_id ? `c:${o.customer_id}` : `p:${o.phone}`);
+  const ids = Array.from(new Set(orders.map((o) => o.customer_id).filter((x): x is string => !!x)));
+  const phones = Array.from(new Set(orders.filter((o) => !o.customer_id).map((o) => o.phone)));
+
+  const firstDelivered = new Map<string, number>();
+  const note = (rows: { customer_id: string | null; phone: string; created_at: string }[] | null) => {
+    for (const r of rows ?? []) {
+      const k = keyOf(r);
+      const t = new Date(r.created_at).getTime();
+      if (!firstDelivered.has(k) || t < (firstDelivered.get(k) as number)) firstDelivered.set(k, t);
+    }
+  };
+  try {
+    const chunks = <T,>(arr: T[], n = 150) => Array.from({ length: Math.ceil(arr.length / n) }, (_, i) => arr.slice(i * n, i * n + n));
+    for (const part of chunks(ids)) {
+      const { data } = await sb.from('orders').select('customer_id, phone, created_at').eq('status', 'delivered').in('customer_id', part);
+      note(data as never);
+    }
+    for (const part of chunks(phones)) {
+      const { data } = await sb
+        .from('orders')
+        .select('customer_id, phone, created_at')
+        .eq('status', 'delivered')
+        .is('customer_id', null)
+        .in('phone', part);
+      note(data as never);
+    }
+  } catch {
+    return orders; // never let the flag break the queue
+  }
+  return orders.map((o) => {
+    const first = firstDelivered.get(keyOf(o));
+    return { ...o, new_customer: first === undefined || first >= new Date(o.created_at).getTime() };
+  });
 }
 
 export function toPublicOrder(o: Order): PublicOrder {
@@ -91,6 +137,6 @@ export async function getOpenOrders(): Promise<Order[]> {
     .in('status', OPEN_STATUSES)
     .order('created_at', { ascending: true });
   if (error) throw new Error(error.message);
-  return (data ?? []) as Order[];
+  return markNewCustomers((data ?? []) as Order[]);
 }
 

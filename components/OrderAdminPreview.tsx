@@ -57,6 +57,9 @@ export default function OrderAdminPreview({ initial }: { initial: Order[] | null
                 <span className={`text-[11px] px-2 py-0.5 rounded-full ${STATUS_CHIP[focus.status]}`}>
                   {STATUS_LABELS[focus.status]}
                 </span>
+                {focus.new_customer && (
+                  <span className="text-xs font-extrabold tracking-wide text-jdred uppercase">New Customer</span>
+                )}
               </div>
               <div className="flex items-baseline justify-between gap-3 mt-1">
                 <div className="font-bold">
