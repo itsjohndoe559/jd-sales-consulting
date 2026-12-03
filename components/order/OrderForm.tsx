@@ -34,6 +34,7 @@ import {
   Sheet,
   StoreSignModal,
   Stepper,
+  PayAtDeliveryNotice,
   formatPhoneTyping,
 } from './OrderUI';
 
@@ -639,6 +640,7 @@ export default function OrderForm() {
               ‹ Back To Delivery
             </button>
             <h1 className="text-2xl font-bold -mt-2">How Are You Paying?</h1>
+            <PayAtDeliveryNotice />
 
             <div className="grid grid-cols-2 gap-2">
               {ORDER_PAYMENT_OPTIONS.map((o) => {

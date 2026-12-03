@@ -15,7 +15,7 @@ import {
   type PublicOrder,
   type StoreStatus,
 } from '@/lib/orders';
-import { OpenSign, SnapchatBadge, StoreSignModal } from './OrderUI';
+import { OpenSign, PayAtDeliveryNotice, SnapchatBadge, StoreSignModal } from './OrderUI';
 import { OrderHeader, ProgressBar } from './OrderChrome';
 import PaymentEmblem from './PaymentEmblem';
 import { addOrderToken, getOrderTokens, removeOrderToken } from '@/lib/orderHistory';
@@ -358,6 +358,8 @@ export default function OrderStatusView({ token, fromAccount }: { token: string;
             </Link>
           </div>
         )}
+
+        {!finished && <PayAtDeliveryNotice />}
 
         <section className="card p-5 flex flex-col gap-1 text-sm">
           <div className="flex items-center gap-3 mb-1">

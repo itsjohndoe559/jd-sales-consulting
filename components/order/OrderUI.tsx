@@ -441,3 +441,13 @@ export function ContactInput({
     </div>
   );
 }
+
+/** Payment happens in person - shown on the payment step and the order status page. */
+export function PayAtDeliveryNotice({ className = '' }: { className?: string }) {
+  return (
+    <div className={`rounded-xl border-2 border-jdgreen/60 bg-jdgreen/10 px-4 py-3 text-center ${className}`}>
+      <div className="font-extrabold tracking-wide text-jdgreen">PAYMENT IS ACCEPTED AT DELIVERY!</div>
+      <div className="text-xs font-bold tracking-widest text-white/80 mt-1">YOU DO NOT PAY ON THE APP</div>
+    </div>
+  );
+}
