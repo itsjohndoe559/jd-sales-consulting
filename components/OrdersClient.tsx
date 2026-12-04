@@ -5,6 +5,7 @@ import { useLiveOrders } from '@/hooks/useLiveOrders';
 import { money, dateTime } from '@/lib/format';
 import StoreStatusToggle from './StoreStatusToggle';
 import PaymentEmblem from './order/PaymentEmblem';
+import { Stars } from './order/ReviewCard';
 import {
   CANCEL_REASONS,
   OPEN_STATUSES,
@@ -320,6 +321,12 @@ function OrderCard({
             </div>
           )}
           {o.cancel_reason && <div className="mt-2 text-slate">Cancelled: {o.cancel_reason}</div>}
+          {o.review && (
+            <div className="mt-2 rounded-lg bg-paper px-3 py-2 text-[13px]">
+              <Stars rating={o.review.rating} size={15} />
+              {o.review.feedback && <div className="text-slate italic mt-1">&ldquo;{o.review.feedback}&rdquo;</div>}
+            </div>
+          )}
         </div>
 
         {/* Items */}

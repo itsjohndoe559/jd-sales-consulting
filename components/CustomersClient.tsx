@@ -5,6 +5,7 @@ import { money, dateTime, BUSINESS_TIMEZONE } from '@/lib/format';
 import { STATUS_LABELS, contactLinks, contactString, prettyContact, type ContactType, type OrderStatus } from '@/lib/orders';
 import type { CustomerStats, CustomerSummary } from '@/lib/customerStats';
 import { ContactBadge } from './order/OrderUI';
+import { Stars } from './order/ReviewCard';
 
 type Sort = 'spent' | 'orders' | 'recent' | 'newest';
 
@@ -106,7 +107,7 @@ export default function CustomersClient({ stats }: { stats: CustomerStats }) {
                   <div className="flex-1 h-2 rounded-full bg-paper overflow-hidden">
                     <div className="h-full bg-jdgreen rounded-full" style={{ width: `${pct}%` }} />
                   </div>
-                  <span className="tabular w-14 text-right text-slate">
+                  <span className="tabular w-[4.5rem] text-right text-slate whitespace-nowrap">
                     {n} · {pct}%
                   </span>
                 </div>
@@ -116,6 +117,40 @@ export default function CustomersClient({ stats }: { stats: CustomerStats }) {
         </div>
         <RankCard title="Top Items" rows={stats.topItems.map((i) => ({ label: i.tag, value: `${i.qty} Sold` }))} />
         <RankCard title="Top Cities" rows={stats.topCities.map((c) => ({ label: c.city, value: `${c.orders} Order${c.orders === 1 ? '' : 's'}` }))} />
+      </div>
+
+      {/* Reviews */}
+      <div className="card p-4 mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <div className="text-[11px] tracking-widest text-slate uppercase">Reviews</div>
+          {stats.reviewCount > 0 && stats.avgRating !== null && (
+            <div className="flex items-center gap-2">
+              <span className="text-2xl font-bold tabular">{stats.avgRating.toFixed(1)}</span>
+              <Stars rating={Math.round(stats.avgRating)} size={18} />
+              <span className="text-xs text-slate">
+                {stats.reviewCount} Review{stats.reviewCount === 1 ? '' : 's'}
+                {stats.lowReviews > 0 && <span className="text-jdred"> · {stats.lowReviews} Low</span>}
+              </span>
+            </div>
+          )}
+        </div>
+        {stats.recentReviews.length === 0 ? (
+          <div className="text-sm text-slate">No Reviews Yet. Customers Can Rate An Order Once It&apos;s Delivered.</div>
+        ) : (
+          <div className="flex flex-col divide-y divide-line">
+            {stats.recentReviews.map((r, i) => (
+              <div key={i} className="py-2.5 first:pt-0 last:pb-0 flex flex-wrap items-start gap-x-3 gap-y-1">
+                <Stars rating={r.rating} size={14} />
+                <span className="text-sm font-semibold">{titleCase(r.customerName) || 'Customer'}</span>
+                <span className="text-xs text-slate">
+                  {r.orderNumber ? `#${r.orderNumber} · ` : ''}
+                  {dateTime(r.createdAt)}
+                </span>
+                {r.feedback && <p className="w-full text-sm text-slate italic">&ldquo;{r.feedback}&rdquo;</p>}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Customer list */}
@@ -257,6 +292,10 @@ function CustomerRow({ c, rank, open, onToggle }: { c: CustomerSummary; rank: nu
             <Info label="Cities" value={c.cities.join(', ') || '—'} />
             <Info label="Avg Order" value={money(c.avgOrder)} />
             <Info label="Cancelled" value={String(c.cancelled)} />
+            <Info
+              label="Rating"
+              value={c.avgRating !== null ? `${c.avgRating.toFixed(1)} ★ (${c.reviewCount} Review${c.reviewCount === 1 ? '' : 's'})` : 'No Reviews'}
+            />
           </div>
           {links.length > 0 && (
             <div className="flex gap-2 mb-3">
@@ -289,6 +328,11 @@ function CustomerRow({ c, rank, open, onToggle }: { c: CustomerSummary; rank: nu
                 </span>
                 <span className="text-slate truncate flex-1 min-w-0">{o.items}</span>
                 <span className="text-xs text-slate shrink-0 hidden sm:inline">{dateTime(o.createdAt)}</span>
+                {o.rating !== null && (
+                  <span className="shrink-0 hidden sm:inline-flex">
+                    <Stars rating={o.rating} size={12} />
+                  </span>
+                )}
                 <span className="tabular shrink-0">{money(o.total)}</span>
               </a>
             ))}
