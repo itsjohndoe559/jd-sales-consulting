@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseServer } from '@/lib/supabase';
 import { toPublicOrder } from '@/lib/ordersData';
 import { getStoreStatus } from '@/lib/storeStatus';
+import { reviewsFor } from '@/lib/reviews';
 import type { Order } from '@/lib/orders';
 
 export const dynamic = 'force-dynamic';
@@ -27,8 +28,14 @@ export async function GET(_req: NextRequest, { params }: { params: { token: stri
   if (error) return NextResponse.json({ error: 'Try Again Shortly.' }, { status: 500 });
   if (!data) return NextResponse.json({ error: 'Order Not Found.' }, { status: 404 });
 
+  const order = data as Order;
+  const review = order.status === 'delivered' ? (await reviewsFor([order.id])).get(order.id) ?? null : null;
   return NextResponse.json(
-    { order: toPublicOrder(data as Order), store: await getStoreStatus() },
+    {
+      order: toPublicOrder(order),
+      store: await getStoreStatus(),
+      review: review ? { rating: review.rating, feedback: review.feedback, createdAt: review.createdAt } : null,
+    },
     { headers: { 'Cache-Control': 'no-store' } }
   );
 }
