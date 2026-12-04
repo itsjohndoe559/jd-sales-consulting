@@ -16,6 +16,7 @@ import {
   type StoreStatus,
 } from '@/lib/orders';
 import { OpenSign, PayAtDeliveryNotice, SnapchatBadge, StoreSignModal } from './OrderUI';
+import ReviewCard, { type ReviewView } from './ReviewCard';
 import { OrderHeader, ProgressBar } from './OrderChrome';
 import PaymentEmblem from './PaymentEmblem';
 import { addOrderToken, getOrderTokens, removeOrderToken } from '@/lib/orderHistory';
@@ -68,6 +69,7 @@ export default function OrderStatusView({ token, fromAccount }: { token: string;
   const [toast, setToast] = useState<{ title: string; body: string; status: OrderStatus } | null>(null);
   const [alerts, setAlerts] = useState<AlertState>('unsupported');
   const [store, setStore] = useState<StoreStatus | null>(null);
+  const [review, setReview] = useState<ReviewView | null>(null);
   const [closedOpen, setClosedOpen] = useState(false);
   const lastStatus = useRef<OrderStatus | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>();
@@ -106,6 +108,7 @@ export default function OrderStatusView({ token, fromAccount }: { token: string;
       lastStatus.current = next.status;
       setOrder(next);
       if (data.store) setStore(data.store);
+      setReview(data.review ?? null);
       if (knownDevice) addOrderToken(token);
       setError('');
     } catch {
@@ -235,6 +238,8 @@ export default function OrderStatusView({ token, fromAccount }: { token: string;
             </div>
           )}
         </div>
+
+        {order.status === 'delivered' && <ReviewCard token={token} review={review} onSaved={setReview} />}
 
         {cancelled && (
           <section
