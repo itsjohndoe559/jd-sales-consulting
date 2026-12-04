@@ -135,6 +135,8 @@ export type Order = {
   customer_id?: string | null; // customers.id (accounts)
   /** Added by getOrders/getOpenOrders: no earlier DELIVERED order for this customer. */
   new_customer?: boolean;
+  /** Added by getOrders: the customer's review once delivered. */
+  review?: { rating: number; feedback: string | null } | null;
   created_at: string;
   updated_at: string;
 };

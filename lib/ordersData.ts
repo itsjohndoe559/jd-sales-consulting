@@ -3,6 +3,7 @@
 import { supabaseServer } from './supabase';
 import { fetchAll } from './fetchAll';
 import { getOnHand } from './data';
+import { reviewsFor } from './reviews';
 import { OPEN_STATUSES, type Order, type PublicOrder } from './orders';
 import type { LineItem } from './types';
 
@@ -47,7 +48,12 @@ export async function getOrders(): Promise<Order[]> {
       .order('id', { ascending: true })
       .range(from, to)
   );
-  return markNewCustomers(orders);
+  const marked = await markNewCustomers(orders);
+  const reviews = await reviewsFor(marked.filter((o) => o.status === 'delivered').map((o) => o.id));
+  return marked.map((o) => {
+    const r = reviews.get(o.id);
+    return r ? { ...o, review: { rating: r.rating, feedback: r.feedback } } : o;
+  });
 }
 
 /**

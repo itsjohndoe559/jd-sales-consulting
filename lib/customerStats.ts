@@ -6,6 +6,7 @@
 import { supabaseServer } from './supabase';
 import { fetchAll } from './fetchAll';
 import type { ContactType, Order, OrderStatus } from './orders';
+import { allReviews } from './reviews';
 
 type CustomerDb = {
   id: string;
@@ -38,7 +39,17 @@ export type CustomerSummary = {
   topItem: string | null;
   favPayment: string | null;
   cities: string[];
-  recent: { orderNumber: number; token: string; status: OrderStatus; total: number; createdAt: string; items: string }[];
+  recent: {
+    orderNumber: number;
+    token: string;
+    status: OrderStatus;
+    total: number;
+    createdAt: string;
+    items: string;
+    rating: number | null;
+  }[];
+  avgRating: number | null;
+  reviewCount: number;
 };
 
 export type CustomerStats = {
@@ -52,6 +63,10 @@ export type CustomerStats = {
   contactMix: Record<ContactType, number>;
   topItems: { tag: string; qty: number }[];
   topCities: { city: string; orders: number }[];
+  avgRating: number | null;
+  reviewCount: number;
+  lowReviews: number; // 1-2 stars
+  recentReviews: { rating: number; feedback: string | null; createdAt: string; orderNumber: number | null; customerName: string; customerId: string | null }[];
   customers: CustomerSummary[];
 };
 
@@ -69,7 +84,7 @@ function topKey(counts: Map<string, number>) {
 
 export async function getCustomerStats(): Promise<CustomerStats> {
   const sb = supabaseServer();
-  const [customers, orders] = await Promise.all([
+  const [customers, orders, reviews] = await Promise.all([
     fetchAll<CustomerDb>((from, to) =>
       sb.from('customers').select('*').order('created_at', { ascending: false }).order('id').range(from, to)
     ),
@@ -82,7 +97,9 @@ export async function getCustomerStats(): Promise<CustomerStats> {
         .order('id')
         .range(from, to)
     ),
+    allReviews(),
   ]);
+  const reviewByOrder = new Map(reviews.map((r) => [r.orderId, r]));
 
   const byCustomer = new Map<string, OrderLite[]>();
   for (const o of orders) {
@@ -104,6 +121,7 @@ export async function getCustomerStats(): Promise<CustomerStats> {
     const all = byCustomer.get(c.id) ?? []; // newest first
     const live = all.filter((o) => o.status !== 'cancelled');
     const spent = live.reduce((s, o) => s + Number(o.total), 0);
+    const myReviews = all.map((o) => reviewByOrder.get(o.id)).filter((r): r is NonNullable<typeof r> => !!r);
     const items = new Map<string, number>();
     const pays = new Map<string, number>();
     const cities = new Map<string, number>();
@@ -142,7 +160,10 @@ export async function getCustomerStats(): Promise<CustomerStats> {
         total: Number(o.total),
         createdAt: o.created_at,
         items: o.items.map((i) => `${i.qty}x ${i.tag || i.name}${i.flavor ? ` (${i.flavor})` : ''}`).join(', '),
+        rating: reviewByOrder.get(o.id)?.rating ?? null,
       })),
+      avgRating: myReviews.length ? myReviews.reduce((s, r) => s + r.rating, 0) / myReviews.length : null,
+      reviewCount: myReviews.length,
     };
   });
 
@@ -164,6 +185,21 @@ export async function getCustomerStats(): Promise<CustomerStats> {
     topCities: Array.from(cityTotals, ([city, n]) => ({ city, orders: n }))
       .sort((a, b) => b.orders - a.orders)
       .slice(0, 5),
+    avgRating: reviews.length ? reviews.reduce((s, r) => s + r.rating, 0) / reviews.length : null,
+    reviewCount: reviews.length,
+    lowReviews: reviews.filter((r) => r.rating <= 2).length,
+    recentReviews: reviews.slice(0, 8).map((r) => {
+      const order = orders.find((o) => o.id === r.orderId);
+      const cust = r.customerId ? customers.find((c) => c.id === r.customerId) : undefined;
+      return {
+        rating: r.rating,
+        feedback: r.feedback,
+        createdAt: r.createdAt,
+        orderNumber: order?.order_number ?? null,
+        customerName: cust?.name ?? '',
+        customerId: r.customerId,
+      };
+    }),
     customers: summaries,
   };
 }
