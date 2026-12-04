@@ -167,3 +167,11 @@
 - **Cancel = pick a reason** in a small Order Admin pop-up: Changed Item / Not Verified / Other (`CANCEL_REASONS` in lib/orders.ts, stored in orders.cancel_reason; anything else counts as Other; Not Verified is pre-selected for new customers).
 - **Customer side** (status page, cancelled): Not Verified -> "YOUR ORDER HAS BEEN CANCELLED / YOU ARE NOT VERIFIED / Please Have Whoever Sent You The Website Message JD Sales ASAP!" (no buttons). Changed Item / Other -> "YOUR ORDER HAS BEEN CANCELLED" + PLACE ANOTHER ORDER button + "Questions? Contact" Snapchat.
 - Live orders: an all-caps red BACK TO MENU button sits between the status flow and the receipt (replaced the old bottom link).
+
+- **Pay-at-delivery notice** (`PayAtDeliveryNotice` in components/order/OrderUI.tsx): green box "PAYMENT IS ACCEPTED AT DELIVERY! / YOU DO NOT PAY ON THE APP" under "How Are You Paying?" and on the status page (open orders) between BACK TO MENU and the receipt.
+
+## 10. Reviews (added 12/4/26)
+
+- Once an order is Delivered, its status page shows "How Was Your Order?" - 1-5 stars + optional APP / DELIVERY FEEDBACK box + SUBMIT; afterwards "THANKS FOR THE FEEDBACK!" with their stars. One review per order (`order_reviews`, unique order_id; `supabase/reviews.sql`), only via the order's private link (`POST /api/order/<token>/review`), only when delivered.
+- 1-2 stars email ORDER_NOTIFY_EMAILS right away ("LOW REVIEW").
+- Private: Order Admin shows the stars/feedback on delivered cards; Customer Admin has a Reviews card (average, count, low count, newest 8) and per-customer rating + stars on their recent orders. `lib/reviews.ts`, `components/order/ReviewCard.tsx`.
