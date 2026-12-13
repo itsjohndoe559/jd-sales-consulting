@@ -107,7 +107,14 @@ export const STATUS_TIMESTAMP: Partial<Record<OrderStatus, keyof Order>> = {
 // ---------------------------------------------------------------------------
 
 /** Order line item - a LineItem plus the customer-facing tag it was ordered under. */
-export type OrderItem = LineItem & { tag?: string; flavor?: string };
+export type OrderItem = LineItem & {
+  tag?: string;
+  flavor?: string;
+  /** Pre-sale price when the item was on sale at order time (for the Holiday Sale line). */
+  oldPrice?: number;
+  /** "2 For" price when the item had a bundle at order time. */
+  bundlePrice?: number;
+};
 
 export type Order = {
   id: string;
@@ -133,6 +140,8 @@ export type Order = {
   cancel_reason: string | null;
   transaction_id: string | null;
   customer_id?: string | null; // customers.id (accounts)
+  /** Holiday Sale / Bundle Deal lines at order time (orders.discounts). */
+  discounts?: Discount[] | null;
   /** Added by getOrders/getOpenOrders: no earlier DELIVERED order for this customer. */
   new_customer?: boolean;
   /** Added by getOrders: the customer's review once delivered. */
@@ -163,6 +172,7 @@ export type PublicOrder = Pick<
   | 'delivered_at'
   | 'cancelled_at'
   | 'cancel_reason'
+  | 'discounts'
 >;
 
 /** JD Sales' Snapchat, shown on the order status screen + open-sign pop-up. */
@@ -238,8 +248,18 @@ function round2(n: number) {
   return Math.round(n * 100) / 100;
 }
 
-export function quoteOrder(items: { price: number; qty: number }[], city: string, method: string) {
-  const subtotal = round2(items.reduce((s, i) => s + i.price * i.qty, 0));
+/**
+ * Totals for checkout. `subtotal` = what the items cost after every
+ * discount (sale prices are already in `price`; bundle savings come off via
+ * `bundleDiscount`). Delivery + payment fees go on top.
+ */
+export function quoteOrder(
+  items: { price: number; qty: number }[],
+  city: string,
+  method: string,
+  bundleDiscount = 0
+) {
+  const subtotal = round2(items.reduce((s, i) => s + i.price * i.qty, 0) - bundleDiscount);
   const deliveryFee = deliveryFeeFor(city) ?? 0;
   const paymentFee = paymentOption(method)?.fee ?? 0;
   return {
@@ -310,13 +330,23 @@ export function itemLabel(i: { tag?: string; name: string; flavor?: string }) {
  * for the same SKU are merged (flavor detail stays on the order).
  */
 export function mergeForSale(items: OrderItem[]): LineItem[] {
-  const by = new Map<string, LineItem>();
+  const by = new Map<string, { line: LineItem; bundlePrice?: number }>();
   for (const i of items) {
     const cur = by.get(i.sku);
-    if (cur) cur.qty += i.qty;
-    else by.set(i.sku, { sku: i.sku, name: i.name, price: i.price, qty: i.qty });
+    if (cur) cur.line.qty += i.qty;
+    else by.set(i.sku, { line: { sku: i.sku, name: i.name, price: i.price, qty: i.qty }, bundlePrice: i.bundlePrice });
   }
-  return Array.from(by.values());
+  // Bundled pairs are recorded at half the bundle price each, so the
+  // transaction total (sum of its lines) equals what the customer paid.
+  const out: LineItem[] = [];
+  for (const { line, bundlePrice } of Array.from(by.values())) {
+    const pairs = validBundle(line.price, bundlePrice) ? Math.floor(line.qty / BUNDLE_SIZE) : 0;
+    if (pairs > 0) {
+      out.push({ ...line, price: (bundlePrice as number) / BUNDLE_SIZE, qty: pairs * BUNDLE_SIZE });
+      if (line.qty - pairs * BUNDLE_SIZE > 0) out.push({ ...line, qty: line.qty - pairs * BUNDLE_SIZE });
+    } else out.push(line);
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -368,4 +398,58 @@ export type CancelReason = (typeof CANCEL_REASONS)[number];
 /** Older free-text reasons count as "Other". */
 export function isNotVerified(reason: string | null | undefined) {
   return (reason ?? '').trim().toLowerCase() === 'not verified';
+}
+
+// ---------------------------------------------------------------------------
+// Sales + bundles ("2 FOR $40")
+// ---------------------------------------------------------------------------
+// Edit these labels to rename the discount lines customers see.
+
+export const SALE_DISCOUNT_LABEL = 'Holiday Sale';
+export const BUNDLE_DISCOUNT_LABEL = 'Bundle Deal';
+export const BUNDLE_SIZE = 2;
+
+/** A bundle only counts if it actually saves money vs. buying 2 at the current price. */
+export function validBundle(price: number, bundlePrice: number | null | undefined): bundlePrice is number {
+  return typeof bundlePrice === 'number' && bundlePrice > 0 && bundlePrice < price * BUNDLE_SIZE;
+}
+
+export type Discount = { label: string; amount: number };
+
+/**
+ * Cart math shared by the order page, checkout, the server and receipts.
+ * Each pair of the same SKU (any flavors) gets the bundle price; a leftover
+ * single is normal (or sale) price.
+ *   original  = what it'd cost at full price
+ *   discounts = Holiday Sale (old - sale) and Bundle Deal (2 x price - bundle)
+ *   subtotal  = what they pay for the items (before delivery / fees)
+ */
+export function priceCart(
+  lines: { sku: string; price: number; qty: number; oldPrice?: number | null; bundlePrice?: number | null }[]
+) {
+  let original = 0;
+  let sale = 0;
+  const perSku = new Map<string, { qty: number; price: number; bundlePrice?: number | null }>();
+  for (const l of lines) {
+    const old = l.oldPrice && l.oldPrice > l.price ? l.oldPrice : l.price;
+    original += old * l.qty;
+    sale += (old - l.price) * l.qty;
+    const cur = perSku.get(l.sku);
+    if (cur) cur.qty += l.qty;
+    else perSku.set(l.sku, { qty: l.qty, price: l.price, bundlePrice: l.bundlePrice });
+  }
+  let bundle = 0;
+  for (const s of Array.from(perSku.values())) {
+    if (!validBundle(s.price, s.bundlePrice)) continue;
+    bundle += Math.floor(s.qty / BUNDLE_SIZE) * (s.price * BUNDLE_SIZE - s.bundlePrice);
+  }
+  const discounts: Discount[] = [];
+  if (sale > 0.004) discounts.push({ label: SALE_DISCOUNT_LABEL, amount: round2(sale) });
+  if (bundle > 0.004) discounts.push({ label: BUNDLE_DISCOUNT_LABEL, amount: round2(bundle) });
+  return {
+    original: round2(original),
+    discounts,
+    bundleDiscount: round2(bundle),
+    subtotal: round2(original - sale - bundle),
+  };
 }

@@ -122,6 +122,7 @@ export function toPublicOrder(o: Order): PublicOrder {
     delivered_at: o.delivered_at,
     cancelled_at: o.cancelled_at,
     cancel_reason: o.cancel_reason,
+    discounts: o.discounts ?? [],
   };
 }
 

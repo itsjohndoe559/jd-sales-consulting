@@ -18,6 +18,8 @@ export type Product = {
   category?: number | null;
   /** /order flavors, one per line (styles of this SKU, sharing its stock). */
   flavors?: string | null;
+  /** "2 For" bundle price (null = no bundle). */
+  bundle_price?: number | null;
   created_at: string;
 };
 

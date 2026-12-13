@@ -3,7 +3,7 @@
 // fallback (Gmail threads same-subject emails, see CONTEXT.md item 11).
 
 import { money, dateTime } from './format';
-import { contactLabel, directionsUrl, isPhoneContact, type OrderItem } from './orders';
+import { contactLabel, directionsUrl, isPhoneContact, type Discount, type OrderItem } from './orders';
 
 export type OrderEmailData = {
   orderNumber: number;
@@ -15,7 +15,8 @@ export type OrderEmailData = {
   zip: string;
   notes: string | null;
   items: OrderItem[];
-  subtotal: number;
+  subtotal: number; // after discounts
+  discounts?: Discount[];
   deliveryFee: number;
   paymentFee: number;
   total: number;
@@ -137,7 +138,8 @@ export function buildOrderEmail(o: OrderEmailData) {
           <div style="font-size:11px;letter-spacing:1.5px;color:#8A93A0;font-weight:700;">ITEMS (${units})</div>
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${itemRows}</table>
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;">
-            ${sumRow('Items', money(o.subtotal))}
+            ${sumRow('Items', money(o.subtotal + (o.discounts ?? []).reduce((s, d) => s + d.amount, 0)))}
+            ${(o.discounts ?? []).map((d) => sumRow(esc(d.label), `-${money(d.amount)}`)).join('')}
             ${sumRow('Delivery', o.deliveryFee === 0 ? 'Free' : money(o.deliveryFee))}
             ${o.paymentFee > 0 ? sumRow(`${esc(o.paymentMethod)} Fee`, money(o.paymentFee)) : ''}
             <tr>
@@ -171,7 +173,8 @@ export function buildOrderEmail(o: OrderEmailData) {
     'ITEMS',
     ...o.items.map((i) => `${i.qty} x ${i.name}${i.flavor ? ` - ${i.flavor}` : ''} (${i.sku}) - ${money(i.price * i.qty)}`),
     '',
-    `Items: ${money(o.subtotal)}`,
+    `Items: ${money(o.subtotal + (o.discounts ?? []).reduce((s, d) => s + d.amount, 0))}`,
+    ...(o.discounts ?? []).map((d) => `${d.label}: -${money(d.amount)}`),
     `Delivery: ${o.deliveryFee === 0 ? 'Free' : money(o.deliveryFee)}`,
     o.paymentFee > 0 ? `${o.paymentMethod} Fee: ${money(o.paymentFee)}` : null,
     `Total: ${money(o.total)}`,
