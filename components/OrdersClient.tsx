@@ -344,10 +344,16 @@ function OrderCard({
                   {i.flavor && <span className="block text-xs font-semibold text-white/80">{i.flavor}</span>}
                 </span>
               </span>
-              <span className="tabular shrink-0">{money(i.price * i.qty)}</span>
+              <span className="tabular shrink-0">{money((i.oldPrice && i.oldPrice > i.price ? i.oldPrice : i.price) * i.qty)}</span>
             </div>
           ))}
           <div className="border-t border-line my-1" />
+          {(o.discounts ?? []).map((x) => (
+            <div key={x.label} className="flex justify-between text-jdgreen text-xs">
+              <span>{x.label}</span>
+              <span className="tabular">-{money(x.amount)}</span>
+            </div>
+          ))}
           <div className="flex justify-between text-slate text-xs">
             <span>Delivery ({o.city})</span>
             <span className="tabular">{Number(o.delivery_fee) ? money(Number(o.delivery_fee)) : 'Free'}</span>

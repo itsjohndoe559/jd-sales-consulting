@@ -288,6 +288,7 @@ export default function InventoryTable({ rows, categories }: { rows: Row[]; cate
                 imageUrl={p.image_url}
                 deal={p.deal}
                 oldPrice={p.old_price}
+                bundlePrice={p.bundle_price}
                 showOnOrder={p.show_on_order}
                 category={p.category}
                 categories={categories}
@@ -431,6 +432,7 @@ export default function InventoryTable({ rows, categories }: { rows: Row[]; cate
                       imageUrl={p.image_url}
                 deal={p.deal}
                 oldPrice={p.old_price}
+                bundlePrice={p.bundle_price}
                 showOnOrder={p.show_on_order}
                 category={p.category}
                 categories={categories}

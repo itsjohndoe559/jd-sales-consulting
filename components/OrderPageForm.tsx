@@ -33,6 +33,7 @@ export default function OrderPageForm({
   imageUrl,
   deal,
   oldPrice,
+  bundlePrice,
   showOnOrder,
   category,
   categories,
@@ -45,6 +46,7 @@ export default function OrderPageForm({
   imageUrl: string | null | undefined;
   deal: boolean | null | undefined;
   oldPrice: number | null | undefined;
+  bundlePrice: number | null | undefined;
   showOnOrder: boolean | null | undefined;
   category: number | null | undefined;
   categories: string[];
@@ -55,6 +57,8 @@ export default function OrderPageForm({
   const [image, setImage] = useState(imageUrl ?? null);
   const [isDeal, setIsDeal] = useState(!!deal);
   const [oldPriceValue, setOldPriceValue] = useState(oldPrice != null ? String(oldPrice) : '');
+  const [isBundle, setIsBundle] = useState(bundlePrice != null);
+  const [bundleValue, setBundleValue] = useState(bundlePrice != null ? String(bundlePrice) : '');
   const [shown, setShown] = useState(showOnOrder !== false);
   const [cat, setCat] = useState<number | null>(category ?? null);
   const [flavorText, setFlavorText] = useState(flavors ?? '');
@@ -73,6 +77,7 @@ export default function OrderPageForm({
         tag: tagValue.trim() || null,
         deal: isDeal,
         old_price: oldPriceValue.trim() === '' ? null : Number(oldPriceValue),
+        bundle_price: isBundle && bundleValue.trim() !== '' ? Number(bundleValue) : null,
         show_on_order: shown,
         category: cat,
         flavors: flavorText,
@@ -175,6 +180,23 @@ export default function OrderPageForm({
               inputMode="decimal"
               value={oldPriceValue}
               onChange={(e) => setOldPriceValue(e.target.value)}
+              placeholder="e.g. 40"
+              className="w-28 border border-line rounded px-2 py-1 tabular"
+            />
+          </div>
+        )}
+        <label className="flex items-center gap-2 mt-2 text-sm cursor-pointer">
+          <input type="checkbox" checked={isBundle} onChange={(e) => setIsBundle(e.target.checked)} />
+          2 For Bundle
+        </label>
+        {isBundle && (
+          <div className="mt-2">
+            <div className="text-xs text-slate mb-1">Bundle Price (For 2)</div>
+            <input
+              type="number"
+              inputMode="decimal"
+              value={bundleValue}
+              onChange={(e) => setBundleValue(e.target.value)}
               placeholder="e.g. 40"
               className="w-28 border border-line rounded px-2 py-1 tabular"
             />
