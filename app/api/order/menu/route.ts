@@ -5,7 +5,7 @@
 import { NextResponse } from 'next/server';
 import { getProducts } from '@/lib/data';
 import { getAvailable } from '@/lib/ordersData';
-import { MAX_QTY_PER_ITEM, parseFlavors } from '@/lib/orders';
+import { MAX_QTY_PER_ITEM, parseFlavors, validBundle } from '@/lib/orders';
 import { getStoreStatus } from '@/lib/storeStatus';
 
 export const dynamic = 'force-dynamic';
@@ -29,6 +29,10 @@ export async function GET() {
           p.deal && p.old_price != null && Number(p.old_price) > Number(p.price)
             ? Number(p.old_price)
             : null,
+        // "2 FOR $40" - only when it actually beats buying two.
+        bundlePrice: validBundle(Number(p.price), p.bundle_price != null ? Number(p.bundle_price) : null)
+          ? Number(p.bundle_price)
+          : null,
         available: Math.max(0, Math.min(MAX_QTY_PER_ITEM, available[p.sku] ?? 0)),
       }))
       // In stock first (A-Z), sold out at the end (A-Z).
