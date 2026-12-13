@@ -14,6 +14,8 @@ import {
   cartKey,
   normalizeAccountContact,
   type ContactType,
+  type Discount,
+  priceCart,
   quoteOrder,
   type OrderPaymentMethod,
   type StoreStatus,
@@ -45,6 +47,7 @@ type MenuItem = {
   price: number;
   deal: boolean;
   oldPrice: number | null;
+  bundlePrice: number | null; // "2 FOR" price, null = none
   category: number | null;
   flavors: string[];
   available: number;
@@ -247,7 +250,7 @@ export default function OrderForm() {
   const visibleMenu = useMemo(() => {
     if (!menu) return [];
     let list = menu;
-    if (filter === 'deals') list = list.filter((m) => m.deal);
+    if (filter === 'deals') list = list.filter((m) => m.deal || m.bundlePrice !== null);
     else if (typeof filter === 'number') list = list.filter((m) => m.category === filter);
     // The menu arrives A-Z (sold out last); search ranking or a price sort
     // reorders it, but sold out always stays at the end.
@@ -276,10 +279,21 @@ export default function OrderForm() {
     [d.cart]
   );
   const unitCount = cartLines.reduce((s, l) => s + l.qty, 0);
+  // Sale + 2-for bundle math (same function the server uses).
+  const pricing = priceCart(
+    cartLines.map((l) => ({
+      sku: l.item.sku,
+      price: l.item.price,
+      qty: l.qty,
+      oldPrice: l.item.oldPrice ?? undefined,
+      bundlePrice: l.item.bundlePrice ?? undefined,
+    }))
+  );
   const quote = quoteOrder(
     cartLines.map((l) => ({ price: l.item.price, qty: l.qty })),
     d.city,
-    method ?? ''
+    method ?? '',
+    pricing.bundleDiscount
   );
 
   // What's still missing on the Delivery screen, in the order the fields appear.
@@ -516,7 +530,11 @@ export default function OrderForm() {
                       {soldOut ? (
                         <Badge className="bg-ink/90 text-white">SOLD OUT</Badge>
                       ) : (
-                        m.deal && <Badge className="bg-jdred text-white">DEAL</Badge>
+                        (m.bundlePrice !== null ? (
+                          <Badge className="bg-jdred text-white">2 FOR {shortMoney(m.bundlePrice)}</Badge>
+                        ) : (
+                          m.deal && <Badge className="bg-jdred text-white">DEAL</Badge>
+                        ))
                       )}
                       {inCart > 0 && (
                         <span className="absolute top-2 right-2 min-w-[24px] h-6 px-1.5 rounded-full bg-jdred text-white text-xs font-bold flex items-center justify-center shadow">
@@ -696,11 +714,12 @@ export default function OrderForm() {
                       {l.flavor && <span className="block text-xs pl-5">{l.flavor}</span>}
                     </>
                   }
-                  value={money(l.item.price * l.qty)}
+                  value={money(fullLine(l))}
                 />
               ))}
               <div className="border-t border-line my-2" />
-              <Row label="Items" value={money(quote.subtotal)} />
+              <Row label="Subtotal" value={money(pricing.original)} />
+              <DiscountRows discounts={pricing.discounts} />
               <Row label="Delivery" value={quote.deliveryFee === 0 ? 'Free' : money(quote.deliveryFee)} />
               {quote.paymentFee > 0 && <Row label={`${method} Fee`} value={money(quote.paymentFee)} />}
               <div className="flex justify-between text-lg font-bold mt-2">
@@ -837,10 +856,19 @@ export default function OrderForm() {
         footer={
           unitCount > 0 && (
             <div className="flex flex-col gap-2">
-              <div className="flex justify-between font-semibold">
+              <div className={`flex justify-between ${pricing.discounts.length ? 'text-sm' : 'font-semibold'}`}>
                 <span>Subtotal</span>
-                <span className="tabular">{money(quote.subtotal)}</span>
+                <span className="tabular">{money(pricing.original)}</span>
               </div>
+              {pricing.discounts.length > 0 && (
+                <>
+                  <DiscountRows discounts={pricing.discounts} />
+                  <div className="flex justify-between font-semibold">
+                    <span>Items Total</span>
+                    <span className="tabular">{money(quote.subtotal)}</span>
+                  </div>
+                </>
+              )}
               {step === 'items' ? (
                 <button
                   onClick={checkout}
@@ -888,7 +916,7 @@ export default function OrderForm() {
                 <div className="flex-1 min-w-0">
                   <div className="font-semibold text-sm truncate">{l.item.tag}</div>
                   {l.flavor && <div className="text-xs text-white/80 truncate">{l.flavor}</div>}
-                  <div className="text-xs text-slate tabular">{money(l.item.price * l.qty)}</div>
+                  <div className="text-xs text-slate tabular">{money(fullLine(l))}</div>
                 </div>
                 <div className="shrink-0">
                   <Stepper
@@ -957,5 +985,30 @@ function MenuSkeleton() {
         </div>
       ))}
     </div>
+  );
+}
+
+/** A cart line at its full (pre-sale) price; discounts are listed separately. */
+function fullLine(l: CartLine) {
+  const unit = l.item.oldPrice && l.item.oldPrice > l.item.price ? l.item.oldPrice : l.item.price;
+  return unit * l.qty;
+}
+
+/** "$40" for whole dollars, "$22.50" otherwise (for the 2 FOR badge). */
+function shortMoney(n: number) {
+  return Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`;
+}
+
+/** "-$10.00  Bundle Deal" lines under the subtotal. */
+function DiscountRows({ discounts }: { discounts: Discount[] }) {
+  return (
+    <>
+      {discounts.map((x) => (
+        <div key={x.label} className="flex justify-between gap-3 text-sm text-jdgreen">
+          <span>{x.label}</span>
+          <span className="tabular">-{money(x.amount)}</span>
+        </div>
+      ))}
+    </>
   );
 }

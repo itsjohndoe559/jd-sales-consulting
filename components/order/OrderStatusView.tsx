@@ -380,14 +380,22 @@ export default function OrderStatusView({ token, fromAccount }: { token: string;
                 </span>
                 {i.flavor && <span className="block text-xs text-slate pl-5">{i.flavor}</span>}
               </span>
-              <span className="tabular shrink-0">{money(i.price * i.qty)}</span>
+              <span className="tabular shrink-0">{money((i.oldPrice && i.oldPrice > i.price ? i.oldPrice : i.price) * i.qty)}</span>
             </div>
           ))}
           <div className="border-t border-line my-2" />
           <div className="flex justify-between">
-            <span className="text-slate">Items</span>
-            <span className="tabular">{money(order.subtotal)}</span>
+            <span className="text-slate">Subtotal</span>
+            <span className="tabular">
+              {money(Number(order.subtotal) + (order.discounts ?? []).reduce((s, x) => s + x.amount, 0))}
+            </span>
           </div>
+          {(order.discounts ?? []).map((x) => (
+            <div key={x.label} className="flex justify-between text-jdgreen">
+              <span>{x.label}</span>
+              <span className="tabular">-{money(x.amount)}</span>
+            </div>
+          ))}
           <div className="flex justify-between">
             <span className="text-slate">Delivery</span>
             <span className="tabular">{order.delivery_fee ? money(order.delivery_fee) : 'Free'}</span>
