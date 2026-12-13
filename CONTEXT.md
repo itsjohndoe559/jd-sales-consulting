@@ -175,3 +175,13 @@
 - Once an order is Delivered, its status page shows "How Was Your Order?" - 1-5 stars + optional APP / DELIVERY FEEDBACK box + SUBMIT; afterwards "THANKS FOR THE FEEDBACK!" with their stars. One review per order (`order_reviews`, unique order_id; `supabase/reviews.sql`), only via the order's private link (`POST /api/order/<token>/review`), only when delivered.
 - 1-2 stars email ORDER_NOTIFY_EMAILS right away ("LOW REVIEW").
 - Private: Order Admin shows the stars/feedback on delivered cards; Customer Admin has a Reviews card (average, count, low count, newest 8) and per-customer rating + stars on their recent orders. `lib/reviews.ts`, `components/order/ReviewCard.tsx`.
+
+## 11. 2 For Bundles (added 12/13/26)
+
+- Inventory > item > Order Page: "2 For Bundle" checkbox + Bundle Price saves `products.bundle_price` (null = off).
+- Menu card badge shows "2 FOR $X" instead of DEAL; bundle items also show under the DEALS chip.
+- Every pair of the same SKU (any flavors) costs the bundle price; an odd one out is normal/sale price. Only applies when the bundle beats 2x the current price (`validBundle`).
+- Cart, payment step, receipt, email and admin card show Subtotal at full price, then `-$X Holiday Sale` / `-$X Bundle Deal`. View Cart bar shows the final items price. Labels live in `SALE_DISCOUNT_LABEL` / `BUNDLE_DISCOUNT_LABEL` (lib/orders.ts).
+- `priceCart` (lib/orders.ts) is the single pricing function for client + server. Orders store `discounts` jsonb.
+- Logged sales split bundled pairs into their own line at bundle price / 2 per unit so the transaction total equals what was paid.
+- SQL: supabase/bundles.sql.
