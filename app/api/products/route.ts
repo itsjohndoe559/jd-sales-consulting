@@ -67,7 +67,7 @@ export async function POST(req: NextRequest) {
 // would silently stop matching the renamed product.
 export async function PATCH(req: NextRequest) {
   const body = await req.json();
-  const { sku, price, cost, newSku, newName, tag, image_url, deal, old_price, show_on_order, category, flavors } = body as {
+  const { sku, price, cost, newSku, newName, tag, image_url, deal, old_price, show_on_order, category, flavors, bundle_price } = body as {
     sku: string;
     price?: number;
     cost?: number | null;
@@ -78,6 +78,7 @@ export async function PATCH(req: NextRequest) {
     show_on_order?: boolean;
     category?: number | null;
     flavors?: string | null;
+    bundle_price?: number | null;
     newSku?: string;
     newName?: string;
   };
@@ -143,6 +144,10 @@ export async function PATCH(req: NextRequest) {
   if (category !== undefined) {
     const c = Number(category);
     priceCostUpdate.category = [1, 2, 3].includes(c) ? c : null;
+  }
+  if (bundle_price !== undefined) {
+    const b = bundle_price === null ? null : Number(bundle_price);
+    priceCostUpdate.bundle_price = b !== null && Number.isFinite(b) && b > 0 ? Math.round(b * 100) / 100 : null;
   }
   if (flavors !== undefined) {
     // Store cleaned up: one flavor per line, no blanks or repeats.
