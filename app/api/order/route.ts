@@ -20,7 +20,9 @@ import {
   parseContactString,
   type ContactType,
   parseFlavors,
+  priceCart,
   quoteOrder,
+  validBundle,
   type OrderItem,
 } from '@/lib/orders';
 import type { Product } from '@/lib/types';
@@ -153,18 +155,27 @@ export async function POST(req: NextRequest) {
     }
     for (const l of Array.from(lines.values())) {
       if (l.sku !== sku) continue;
+      const price = Number(p.price);
+      const oldPrice = p.deal && p.old_price != null && Number(p.old_price) > price ? Number(p.old_price) : undefined;
+      const bundlePrice = validBundle(price, p.bundle_price != null ? Number(p.bundle_price) : null)
+        ? Number(p.bundle_price)
+        : undefined;
       items.push({
         sku: p.sku,
         name: p.name,
-        price: Number(p.price),
+        price,
         qty: l.qty,
         tag,
         ...(l.flavor ? { flavor: l.flavor } : {}),
+        ...(oldPrice ? { oldPrice } : {}),
+        ...(bundlePrice ? { bundlePrice } : {}),
       });
     }
   }
 
-  const quote = quoteOrder(items, city, payment.method);
+  // Same math the order page shows: sale prices + 2-for bundles.
+  const pricing = priceCart(items);
+  const quote = quoteOrder(items, city, payment.method, pricing.bundleDiscount);
   const public_token = randomBytes(16).toString('hex');
 
   // The account is created on a contact's first order (and logged in below).
@@ -176,9 +187,7 @@ export async function POST(req: NextRequest) {
     console.error('Customer account upsert failed:', e);
   }
 
-  const { data: order, error } = await sb
-    .from('orders')
-    .insert({
+  const row = {
       public_token,
       customer_name,
       phone,
@@ -193,9 +202,16 @@ export async function POST(req: NextRequest) {
       total: quote.total,
       payment_method: payment.method,
       ...(customer_id ? { customer_id } : {}),
-    })
+  };
+  let { data: order, error } = await sb
+    .from('orders')
+    .insert({ ...row, discounts: pricing.discounts })
     .select('order_number, created_at')
     .single();
+  if (error && /discounts/i.test(error.message)) {
+    // orders.discounts column not added yet (supabase/bundles.sql) - still take the order.
+    ({ data: order, error } = await sb.from('orders').insert(row).select('order_number, created_at').single());
+  }
 
   if (error || !order) {
     return bad('Something Went Wrong Placing Your Order. Please Try Again.', 500);
@@ -227,6 +243,7 @@ export async function POST(req: NextRequest) {
         notes,
         items,
         subtotal: quote.subtotal,
+        discounts: pricing.discounts,
         deliveryFee: quote.deliveryFee,
         paymentFee: quote.paymentFee,
         total: quote.total,
