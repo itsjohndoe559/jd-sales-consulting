@@ -19,6 +19,7 @@ import {
   quoteOrder,
   type OrderPaymentMethod,
   type StoreStatus,
+  SALE_BADGE_LABEL,
 } from '@/lib/orders';
 import { CartIcon, OrderHeader, ProgressBar } from './OrderChrome';
 import PaymentEmblem from './PaymentEmblem';
@@ -533,7 +534,7 @@ export default function OrderForm() {
                         (m.bundlePrice !== null ? (
                           <Badge className="bg-jdred text-white">2 FOR {shortMoney(m.bundlePrice)}</Badge>
                         ) : (
-                          m.deal && <Badge className="bg-jdred text-white">DEAL</Badge>
+                          m.deal && <Badge className="bg-jdred text-white">{SALE_BADGE_LABEL}</Badge>
                         ))
                       )}
                       {inCart > 0 && (

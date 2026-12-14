@@ -182,7 +182,16 @@ export const SHOP_SNAPCHAT = 'jd_resellz';
 export const SHOP_SNAPCHAT_URL = `https://www.snapchat.com/add/${SHOP_SNAPCHAT}`;
 
 /** JD Sales customer service number (digits only), shown in the sign pop-up. */
-export const SHOP_PHONE = '5596045888';
+export const SHOP_PHONE = '5593066338';
+
+/**
+ * Christmas look on the customer /order site (lights, snow, Santa hat,
+ * candy-cane progress bar). Flip to false after the holidays.
+ */
+export const HOLIDAY_THEME = true;
+
+/** Menu badge for items on sale (the filter chip is still DEALS). */
+export const SALE_BADGE_LABEL = 'PRICE DROP';
 
 // ---------------------------------------------------------------------------
 // Customer contact + accounts

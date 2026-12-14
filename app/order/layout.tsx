@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Snowfall } from '@/components/order/Holiday';
 
 export const metadata: Metadata = {
   title: 'Order Delivery | JD Sales',
@@ -6,5 +7,10 @@ export const metadata: Metadata = {
 };
 
 export default function OrderLayout({ children }: { children: React.ReactNode }) {
-  return <div className="min-h-screen">{children}</div>;
+  return (
+    <div className="min-h-screen">
+      <Snowfall />
+      {children}
+    </div>
+  );
 }

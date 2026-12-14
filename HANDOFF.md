@@ -24,7 +24,7 @@ This is the entry point for a new Claude Code session on the JD Sales dashboard.
 - **SQL:** always paste SQL directly in the reply as a copy-paste code block (he runs it in the Supabase SQL Editor). Also save it to `supabase/<feature>.sql`, written to be safe to re-run (`if not exists` etc.).
 - **Test before handing over.** Type-check (`npx tsc --noEmit`) and build (`npx next build`). For UI, run `next dev` with dummy env vars and use Playwright with `page.route()` to mock `/api/order/menu`, `/api/order/account`, `/api/order/store` (the `/order` page is client-only, so this works without a database). Send him a screenshot when it's visual.
 - **Copy rules for the customer site:** Title Case ("Like This") or ALL CAPS for prompts/status text, no filler subtext, no em dashes in client docs (use a hyphen).
-- **Shop contact:** Snapchat `jd_resellz` and phone (559) 604-5888 (`SHOP_SNAPCHAT` / `SHOP_PHONE` in lib/orders.ts). The shop has no Instagram; Instagram exists only as a *customer* contact option at checkout/login.
+- **Shop contact:** Snapchat `jd_resellz` and phone (559) 306-6338 (`SHOP_SNAPCHAT` / `SHOP_PHONE` in lib/orders.ts). The shop has no Instagram; Instagram exists only as a *customer* contact option at checkout/login.
 
 ## 3. Hard rules
 

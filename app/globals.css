@@ -71,3 +71,28 @@ textarea {
 @media (prefers-reduced-motion: reduce) {
   [class*="animate-"] { animation: none !important; }
 }
+
+/* Christmas theme on /order (components/order/Holiday.tsx, HOLIDAY_THEME) */
+@keyframes holidayTwinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .35; }
+}
+.holiday-bulb {
+  animation: holidayTwinkle 2s ease-in-out infinite;
+}
+@keyframes holidaySnow {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(var(--drift, 0px), 105vh, 0); }
+}
+.holiday-flake {
+  animation-name: holidaySnow;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+.holiday-candy {
+  background: repeating-linear-gradient(-45deg, #C8202F 0 6px, #ffffff 6px 12px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .holiday-bulb, .holiday-flake { animation: none !important; }
+  .holiday-flake { display: none; }
+}
