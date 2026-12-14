@@ -54,6 +54,17 @@ export const DELIVERY_AREAS: { city: string; fee: number }[] = [
 
 export const DELIVERY_CITIES = DELIVERY_AREAS.map((a) => a.city);
 
+/** Delivery areas cheapest first (ties keep DELIVERY_AREAS order), for the city dropdown. */
+export function deliveryAreasByFee() {
+  return [...DELIVERY_AREAS].sort((a, b) => a.fee - b.fee);
+}
+
+/** "Visalia (FREE)", "Hanford ($25)" - always built from the current fees. */
+export function deliveryAreaLabel(a: { city: string; fee: number }) {
+  const fee = a.fee === 0 ? 'FREE' : `$${Number.isInteger(a.fee) ? a.fee : a.fee.toFixed(2)}`;
+  return `${a.city} (${fee})`;
+}
+
 export function deliveryFeeFor(city: string): number | null {
   return DELIVERY_AREAS.find((a) => a.city === city)?.fee ?? null;
 }

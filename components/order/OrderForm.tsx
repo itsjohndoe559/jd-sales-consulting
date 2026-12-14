@@ -8,7 +8,8 @@ import { addOrderToken } from '@/lib/orderHistory';
 import {
   CATEGORY_SLOTS,
   CATEGORY_NAMES,
-  DELIVERY_CITIES,
+  deliveryAreaLabel,
+  deliveryAreasByFee,
   MAX_QTY_PER_ITEM,
   ORDER_PAYMENT_OPTIONS,
   cartKey,
@@ -53,6 +54,8 @@ type MenuItem = {
   flavors: string[];
   available: number;
 };
+type AlsoGet = { related: Record<string, string[]>; fill: string[] };
+const ALSO_GET_COUNT = 3;
 type Step = 'items' | 'delivery' | 'payment';
 type Filter = 'deals' | number | null; // number = category slot
 type Sort = 'az' | 'asc' | 'desc';
@@ -115,6 +118,7 @@ export default function OrderForm() {
   const router = useRouter();
   const [step, setStep] = useState<Step>('items');
   const [menu, setMenu] = useState<MenuItem[] | null>(null);
+  const [alsoGet, setAlsoGet] = useState<AlsoGet>({ related: {}, fill: [] });
   const [menuError, setMenuError] = useState('');
   const [store, setStore] = useState<StoreStatus>({ isOpen: true, backAt: null });
   const [d, setD] = useState<Draft>(EMPTY_DRAFT);
@@ -138,8 +142,9 @@ export default function OrderForm() {
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((prev) => ({ ...prev, [k]: v }));
 
-  const applyMenu = useCallback((res: { menu?: MenuItem[]; store?: StoreStatus }) => {
+  const applyMenu = useCallback((res: { menu?: MenuItem[]; store?: StoreStatus; alsoGet?: AlsoGet }) => {
     if (!res.menu) return false;
+    if (res.alsoGet) setAlsoGet(res.alsoGet);
     const items = res.menu.map((m) => ({ ...m, flavors: Array.isArray(m.flavors) ? m.flavors : [] }));
     setMenu(items);
     if (res.store) setStore(res.store);
@@ -248,6 +253,8 @@ export default function OrderForm() {
     if (searchOpen) searchRef.current?.focus();
   }, [searchOpen]);
 
+  const favoriteSku = account?.favoriteSku ?? null;
+
   const visibleMenu = useMemo(() => {
     if (!menu) return [];
     let list = menu;
@@ -259,8 +266,14 @@ export default function OrderForm() {
     if (sort !== 'az') {
       list = [...list].sort((a, b) => (sort === 'asc' ? a.price - b.price : b.price - a.price) || a.tag.localeCompare(b.tag));
     }
-    return [...list.filter((m) => m.available > 0), ...list.filter((m) => m.available <= 0)];
-  }, [menu, filter, query, sort]);
+    const inStock = list.filter((m) => m.available > 0);
+    // Their #1 item leads the default A-Z view (it also glows).
+    if (favoriteSku && sort === 'az' && !query.trim()) {
+      const i = inStock.findIndex((m) => m.sku === favoriteSku);
+      if (i > 0) inStock.unshift(...inStock.splice(i, 1));
+    }
+    return [...inStock, ...list.filter((m) => m.available <= 0)];
+  }, [menu, filter, query, sort, favoriteSku]);
 
   const cartLines = useMemo<CartLine[]>(() => {
     if (!menu) return [];
@@ -274,6 +287,26 @@ export default function OrderForm() {
       .filter((l): l is CartLine => l !== null)
       .sort((a, b) => a.item.tag.localeCompare(b.item.tag) || a.flavor.localeCompare(b.flavor));
   }, [menu, d.cart]);
+
+  /** PEOPLE ALSO GET: items bought with what's in the cart, topped up from the fill list. */
+  const suggestions = useMemo<MenuItem[]>(() => {
+    if (!menu) return [];
+    const bySku = new Map(menu.map((m) => [m.sku, m]));
+    const inCart = new Set(cartLines.map((l) => l.item.sku));
+    const score = new Map<string, number>();
+    for (const sku of Array.from(inCart)) {
+      (alsoGet.related[sku] ?? []).forEach((other, i) => score.set(other, (score.get(other) ?? 0) + (10 - i)));
+    }
+    const ranked = Array.from(score).sort((a, b) => b[1] - a[1]).map(([sku]) => sku);
+    const out: MenuItem[] = [];
+    for (const sku of [...ranked, ...alsoGet.fill]) {
+      const m = bySku.get(sku);
+      if (!m || inCart.has(sku) || m.available <= 0 || out.includes(m)) continue;
+      out.push(m);
+      if (out.length === ALSO_GET_COUNT) break;
+    }
+    return out;
+  }, [menu, cartLines, alsoGet]);
 
   const skuQty = useCallback(
     (sku: string) => Object.entries(d.cart).reduce((s, [k, q]) => (splitKey(k).sku === sku ? s + q : s), 0),
@@ -522,7 +555,9 @@ export default function OrderForm() {
                           },
                         }
                       : {})}
-                    className={`card overflow-hidden flex flex-col transition-colors ${inCart > 0 ? 'border-jdred' : ''} ${
+                    className={`card overflow-hidden flex flex-col transition-colors ${
+                      m.sku === favoriteSku && !soldOut ? 'favorite-glow' : inCart > 0 ? 'border-jdred' : ''
+                    } ${
                       hasFlavors && !soldOut ? 'cursor-pointer active:scale-[.99] transition-transform hover:border-slate' : ''
                     }`}
                   >
@@ -598,16 +633,16 @@ export default function OrderForm() {
             <MiniMap query={mapQuery} zoom={d.street.trim().length >= 4 && d.city ? 15 : 12} />
 
             <section className="card p-4 flex flex-col gap-3">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-[3fr_5fr] gap-2">
                 <Field label="Name">
                   <input value={d.name} onChange={(e) => set('name', e.target.value)} autoComplete="name" className={inputCls} />
                 </Field>
                 <Field label="City">
-                  <select value={d.city} onChange={(e) => set('city', e.target.value)} className={inputCls}>
+                  <select value={d.city} onChange={(e) => set('city', e.target.value)} className={`${inputCls} !px-2`}>
                     <option value="">Choose City</option>
-                    {DELIVERY_CITIES.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
+                    {deliveryAreasByFee().map((a) => (
+                      <option key={a.city} value={a.city}>
+                        {deliveryAreaLabel(a)}
                       </option>
                     ))}
                   </select>
@@ -881,6 +916,31 @@ export default function OrderForm() {
                 <button onClick={() => setCartOpen(false)} className="w-full bg-jdred text-white rounded-full py-3 font-semibold">
                   Done
                 </button>
+              )}
+              {suggestions.length > 0 && (
+                <div className="pt-1">
+                  <div className="text-[10px] font-bold tracking-widest text-slate text-center mb-1.5">PEOPLE ALSO GET</div>
+                  <div className="flex justify-center gap-3">
+                    {suggestions.map((m) => (
+                      <button
+                        key={m.sku}
+                        onClick={() => {
+                          if (m.flavors.length) {
+                            setCartOpen(false);
+                            setFlavorSku(m.sku);
+                          } else {
+                            setLine(m, '', skuQty(m.sku) + 1);
+                          }
+                        }}
+                        aria-label={`Add ${m.tag}`}
+                        className="w-12 flex flex-col items-center gap-1 active:scale-95 transition-transform"
+                      >
+                        <ProductImage src={m.image} alt={m.tag} className="w-12 h-12 rounded-lg text-sm" />
+                        <span className="text-[10px] tabular text-slate leading-none">{shortMoney(m.price)}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               )}
             </div>
           )

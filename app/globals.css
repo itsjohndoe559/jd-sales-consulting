@@ -96,3 +96,13 @@ textarea {
   .holiday-bulb, .holiday-flake { animation: none !important; }
   .holiday-flake { display: none; }
 }
+
+/* /order: the logged-in customer's #1 item */
+@keyframes favoriteGlow {
+  0%, 100% { box-shadow: 0 0 0 1px #F5C542, 0 0 10px rgba(245, 197, 66, .35); }
+  50% { box-shadow: 0 0 0 1px #F5C542, 0 0 18px rgba(245, 197, 66, .6); }
+}
+.card.favorite-glow {
+  border-color: #F5C542;
+  animation: favoriteGlow 2.4s ease-in-out infinite;
+}

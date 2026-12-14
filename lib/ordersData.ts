@@ -147,3 +147,70 @@ export async function getOpenOrders(): Promise<Order[]> {
   return markNewCustomers((data ?? []) as Order[]);
 }
 
+// ---------------------------------------------------------------------------
+// "People Also Get" (cart suggestions on /order)
+// ---------------------------------------------------------------------------
+
+const ALSO_GET_PER_SKU = 6;
+const ALSO_GET_CACHE_MS = 5 * 60 * 1000;
+let alsoGetCache: { at: number; pairs: Map<string, Map<string, number>> } | null = null;
+
+/**
+ * For each SKU, how many non-cancelled orders also had each other SKU.
+ * Cached for a few minutes since the menu polls often.
+ */
+async function getCoPurchases(): Promise<Map<string, Map<string, number>>> {
+  if (alsoGetCache && Date.now() - alsoGetCache.at < ALSO_GET_CACHE_MS) return alsoGetCache.pairs;
+  const sb = supabaseServer();
+  const rows = await fetchAll<{ items: LineItem[] }>((from, to) =>
+    sb.from('orders').select('items').neq('status', 'cancelled').order('id', { ascending: true }).range(from, to)
+  );
+  const pairs = new Map<string, Map<string, number>>();
+  for (const o of rows) {
+    const skus = Array.from(new Set((o.items ?? []).map((i) => i.sku)));
+    for (const a of skus) {
+      for (const b of skus) {
+        if (a === b) continue;
+        const m = pairs.get(a) ?? new Map<string, number>();
+        m.set(b, (m.get(b) ?? 0) + 1);
+        pairs.set(a, m);
+      }
+    }
+  }
+  alsoGetCache = { at: Date.now(), pairs };
+  return pairs;
+}
+
+/**
+ * `related[sku]` = SKUs most often bought in the same order (best first).
+ * `fill` = every orderable SKU, most stock first - used when there isn't
+ * enough order history, so suggestions lean on items that won't need a
+ * restock soon instead of pushing what's already running low.
+ * Only ranked SKU lists go to the customer, never counts or stock.
+ */
+export async function getAlsoGet(
+  orderable: string[],
+  available: Record<string, number>
+): Promise<{ related: Record<string, string[]>; fill: string[] }> {
+  const ok = new Set(orderable);
+  const byStock = (a: string, b: string) => (available[b] ?? 0) - (available[a] ?? 0);
+  const fill = [...orderable].sort(byStock);
+  let pairs: Map<string, Map<string, number>>;
+  try {
+    pairs = await getCoPurchases();
+  } catch {
+    return { related: {}, fill };
+  }
+  const related: Record<string, string[]> = {};
+  for (const sku of orderable) {
+    const m = pairs.get(sku);
+    if (!m) continue;
+    related[sku] = Array.from(m)
+      .filter(([other]) => ok.has(other))
+      .sort((a, b) => b[1] - a[1] || byStock(a[0], b[0]))
+      .slice(0, ALSO_GET_PER_SKU)
+      .map(([other]) => other);
+  }
+  return { related, fill };
+}
+

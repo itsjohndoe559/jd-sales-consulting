@@ -133,9 +133,33 @@ export type AccountView = {
   recentOrder: AccountOrder | null;
   /** Newest first, up to PAST_ORDERS_LIMIT - for the "View Past Orders" sheet. */
   orders: AccountOrder[];
+  /** Their #1 item (most units, not counting cancelled orders) - glows on the menu. */
+  favoriteSku: string | null;
 };
 
 const PAST_ORDERS_LIMIT = 50;
+
+/**
+ * Same rule as Customer Admin's "Favorite Item": most units across their
+ * non-cancelled orders; a tie goes to the one bought most recently.
+ * `rows` must be newest first.
+ */
+function favoriteSkuOf(rows: Pick<Order, 'items' | 'status'>[]): string | null {
+  const units = new Map<string, number>();
+  for (const o of rows) {
+    if (o.status === 'cancelled') continue;
+    for (const i of o.items) units.set(i.sku, (units.get(i.sku) ?? 0) + i.qty);
+  }
+  let best: string | null = null;
+  let max = 0;
+  for (const [sku, n] of Array.from(units)) {
+    if (n > max) {
+      max = n;
+      best = sku;
+    }
+  }
+  return best;
+}
 
 export async function accountView(c: CustomerRow): Promise<AccountView> {
   const sb = supabaseServer();
@@ -164,6 +188,7 @@ export async function accountView(c: CustomerRow): Promise<AccountView> {
     orderCount: count ?? orders.length,
     recentOrder: orders[0] ?? null,
     orders,
+    favoriteSku: favoriteSkuOf(rows),
   };
 }
 
