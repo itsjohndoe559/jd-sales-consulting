@@ -44,12 +44,12 @@ export const DELIVERY_AREAS: { city: string; fee: number }[] = [
   { city: 'Farmersville', fee: 5 },
   { city: 'Tulare', fee: 5 },
   { city: 'Exeter', fee: 5 },
-  { city: 'Ivanhoe', fee: 10 },
+  { city: 'Ivanhoe', fee: 5 },
   { city: 'Lemon Cove', fee: 10 },
   { city: 'Dinuba', fee: 20 },
   { city: 'Orosi', fee: 20 },
   { city: 'Woodlake', fee: 20 },
-  { city: 'Hanford', fee: 20 }
+  { city: 'Hanford', fee: 25 }
 ];
 
 export const DELIVERY_CITIES = DELIVERY_AREAS.map((a) => a.city);
