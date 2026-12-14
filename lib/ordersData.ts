@@ -214,3 +214,72 @@ export async function getAlsoGet(
   return { related, fill };
 }
 
+// ---------------------------------------------------------------------------
+// Featured order for the /order menu's first load (no filter / search / sort)
+// ---------------------------------------------------------------------------
+
+const FEATURED_SALES_DAYS = 30;
+const FEATURED_PROFIT_WEIGHT = 0.6; // profit per unit
+const FEATURED_SLOW_WEIGHT = 0.4; // lots of stock vs. recent sales
+let soldCache: { at: number; sold: Record<string, number> } | null = null;
+
+/** Units sold per SKU over the last FEATURED_SALES_DAYS (all sales, not just orders). */
+async function recentUnitsSold(): Promise<Record<string, number>> {
+  if (soldCache && Date.now() - soldCache.at < ALSO_GET_CACHE_MS) return soldCache.sold;
+  const sb = supabaseServer();
+  const since = new Date(Date.now() - FEATURED_SALES_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  const rows = await fetchAll<{ items: LineItem[] }>((from, to) =>
+    sb
+      .from('transactions')
+      .select('items')
+      .eq('voided', false)
+      .gte('created_at', since)
+      .order('id', { ascending: true })
+      .range(from, to)
+  );
+  const sold: Record<string, number> = {};
+  for (const t of rows) for (const i of t.items ?? []) sold[i.sku] = (sold[i.sku] ?? 0) + Number(i.qty || 0);
+  soldCache = { at: Date.now(), sold };
+  return sold;
+}
+
+/** 0..1 by rank (ties share a value), so one extreme item can't skew the rest. */
+function percentile(values: Record<string, number>): Record<string, number> {
+  const skus = Object.keys(values);
+  const sorted = Array.from(new Set(skus.map((s) => values[s]))).sort((a, b) => a - b);
+  const out: Record<string, number> = {};
+  for (const s of skus) out[s] = sorted.length > 1 ? sorted.indexOf(values[s]) / (sorted.length - 1) : 0.5;
+  return out;
+}
+
+/**
+ * In-stock SKUs, best first: a blend of profit per unit (price - cost) and
+ * how slow the item is moving (stock on hand vs. units sold in the last 30
+ * days), so the top of the menu earns the most and clears what's sitting.
+ * Items with no cost entered get a middle profit score. Only the order is
+ * sent to the customer, never cost, profit or stock.
+ */
+export async function getFeaturedOrder(
+  products: { sku: string; price: number; cost: number | null }[],
+  available: Record<string, number>
+): Promise<string[]> {
+  if (products.length === 0) return [];
+  let sold: Record<string, number> = {};
+  try {
+    sold = await recentUnitsSold();
+  } catch {}
+  const profit: Record<string, number> = {};
+  const slow: Record<string, number> = {};
+  for (const p of products) {
+    if (p.cost != null) profit[p.sku] = Number(p.price) - Number(p.cost);
+    slow[p.sku] = Math.max(0, available[p.sku] ?? 0) / ((sold[p.sku] ?? 0) + 1);
+  }
+  const profitPct = percentile(profit);
+  const slowPct = percentile(slow);
+  const score = (sku: string) =>
+    FEATURED_PROFIT_WEIGHT * (profitPct[sku] ?? 0.5) + FEATURED_SLOW_WEIGHT * (slowPct[sku] ?? 0.5);
+  return products
+    .map((p) => p.sku)
+    .sort((a, b) => score(b) - score(a) || a.localeCompare(b));
+}
+

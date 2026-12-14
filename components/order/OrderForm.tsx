@@ -119,6 +119,7 @@ export default function OrderForm() {
   const [step, setStep] = useState<Step>('items');
   const [menu, setMenu] = useState<MenuItem[] | null>(null);
   const [alsoGet, setAlsoGet] = useState<AlsoGet>({ related: {}, fill: [] });
+  const [featured, setFeatured] = useState<string[]>([]);
   const [menuError, setMenuError] = useState('');
   const [store, setStore] = useState<StoreStatus>({ isOpen: true, backAt: null });
   const [d, setD] = useState<Draft>(EMPTY_DRAFT);
@@ -142,15 +143,20 @@ export default function OrderForm() {
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((prev) => ({ ...prev, [k]: v }));
 
-  const applyMenu = useCallback((res: { menu?: MenuItem[]; store?: StoreStatus; alsoGet?: AlsoGet }) => {
+  const applyMenu = useCallback(
+    (res: { menu?: MenuItem[]; store?: StoreStatus; alsoGet?: AlsoGet; featured?: string[] }) => {
     if (!res.menu) return false;
     if (res.alsoGet) setAlsoGet(res.alsoGet);
+    // Keep the first featured order for the visit so items don't shuffle while browsing.
+    if (Array.isArray(res.featured)) setFeatured((prev) => (prev.length ? prev : res.featured!));
     const items = res.menu.map((m) => ({ ...m, flavors: Array.isArray(m.flavors) ? m.flavors : [] }));
     setMenu(items);
     if (res.store) setStore(res.store);
     setD((prev) => ({ ...prev, cart: sanitizeCart(prev.cart, items) }));
     return true;
-  }, []);
+    },
+    []
+  );
 
   /** Logged in: fill name + contact (never the address - people order from different spots). */
   const prefillFrom = useCallback((a: AccountView) => {
@@ -255,6 +261,19 @@ export default function OrderForm() {
 
   const favoriteSku = account?.favoriteSku ?? null;
 
+  /** What this customer has bought before, most units first (ties: most recent). */
+  const boughtBefore = useMemo(() => {
+    const units = new Map<string, number>();
+    for (const o of account?.orders ?? []) {
+      if (o.status === 'cancelled') continue;
+      for (const l of o.lines) units.set(l.sku, (units.get(l.sku) ?? 0) + l.qty);
+    }
+    return Array.from(units)
+      .map(([sku, n], i) => ({ sku, n, i }))
+      .sort((a, b) => b.n - a.n || a.i - b.i)
+      .map((x) => x.sku);
+  }, [account]);
+
   const visibleMenu = useMemo(() => {
     if (!menu) return [];
     let list = menu;
@@ -266,14 +285,23 @@ export default function OrderForm() {
     if (sort !== 'az') {
       list = [...list].sort((a, b) => (sort === 'asc' ? a.price - b.price : b.price - a.price) || a.tag.localeCompare(b.tag));
     }
-    const inStock = list.filter((m) => m.available > 0);
-    // Their #1 item leads the default A-Z view (it also glows).
-    if (favoriteSku && sort === 'az' && !query.trim()) {
-      const i = inStock.findIndex((m) => m.sku === favoriteSku);
-      if (i > 0) inStock.unshift(...inStock.splice(i, 1));
+    let inStock = list.filter((m) => m.available > 0);
+    // First load (no filter, search or sort): curated. Their #1 item, then
+    // what they've bought before, then the server's featured order (profit +
+    // slow movers). Any filter / search / sort goes back to the plain order.
+    if (filter === null && sort === 'az' && !query.trim() && featured.length) {
+      const rank = new Map<string, number>();
+      const put = (sku: string) => {
+        if (!rank.has(sku)) rank.set(sku, rank.size);
+      };
+      if (favoriteSku) put(favoriteSku);
+      boughtBefore.forEach(put);
+      featured.forEach(put);
+      const at = (sku: string) => rank.get(sku) ?? Number.MAX_SAFE_INTEGER;
+      inStock = [...inStock].sort((a, b) => at(a.sku) - at(b.sku) || a.tag.localeCompare(b.tag));
     }
     return [...inStock, ...list.filter((m) => m.available <= 0)];
-  }, [menu, filter, query, sort, favoriteSku]);
+  }, [menu, filter, query, sort, favoriteSku, boughtBefore, featured]);
 
   const cartLines = useMemo<CartLine[]>(() => {
     if (!menu) return [];
