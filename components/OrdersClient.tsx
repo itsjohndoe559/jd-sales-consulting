@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import TierChip from './TierChip';
 import { useLiveOrders } from '@/hooks/useLiveOrders';
 import { money, dateTime } from '@/lib/format';
 import StoreStatusToggle from './StoreStatusToggle';
@@ -271,6 +272,8 @@ function OrderCard({
             {o.new_customer && o.status !== 'cancelled' && o.status !== 'delivered' && (
               <span className="text-base font-extrabold tracking-wide text-jdred uppercase">New Customer</span>
             )}
+            {/* Tier chip; NEW is skipped when the big NEW CUSTOMER flag already says it. */}
+            {o.tier && !(o.tier === 'new' && o.new_customer && isOpen) && <TierChip tier={o.tier} size="md" />}
             {o.transaction_id && isOpen && (
               <span className="text-[10px] tracking-widest text-jdgreen border border-jdgreen/40 rounded-full px-2 py-0.5">SOLD</span>
             )}

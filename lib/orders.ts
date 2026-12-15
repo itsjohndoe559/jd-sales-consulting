@@ -157,6 +157,8 @@ export type Order = {
   discounts?: Discount[] | null;
   /** Added by getOrders/getOpenOrders: no earlier DELIVERED order for this customer. */
   new_customer?: boolean;
+  /** Added by getOrders/getOpenOrders: the customer's current tier (accounts only). */
+  tier?: import('./tiers').CustomerTier | null;
   /** Added by getOrders: the customer's review once delivered. */
   review?: { rating: number; feedback: string | null } | null;
   created_at: string;

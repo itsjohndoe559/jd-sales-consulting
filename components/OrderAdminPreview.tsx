@@ -1,6 +1,7 @@
 'use client';
 
 import { useLiveOrders } from '@/hooks/useLiveOrders';
+import TierChip from './TierChip';
 import Link from 'next/link';
 import { money, dateTime } from '@/lib/format';
 import { STATUS_LABELS, type Order } from '@/lib/orders';
@@ -60,6 +61,7 @@ export default function OrderAdminPreview({ initial }: { initial: Order[] | null
                 {focus.new_customer && (
                   <span className="text-xs font-extrabold tracking-wide text-jdred uppercase">New Customer</span>
                 )}
+                {focus.tier && !(focus.tier === 'new' && focus.new_customer) && <TierChip tier={focus.tier} />}
               </div>
               <div className="flex items-baseline justify-between gap-3 mt-1">
                 <div className="font-bold">

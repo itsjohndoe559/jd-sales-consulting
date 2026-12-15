@@ -8,7 +8,7 @@ import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { money } from '@/lib/format';
 import type { TrendOrder } from '@/lib/customerTrends';
-import { TIER_LABELS } from '@/lib/tiers';
+import TierChip, { TIER_NAME } from './TierChip';
 import {
   DEFAULT_GROUP,
   GROUPS,
@@ -47,14 +47,7 @@ const C = {
 };
 const HEAT = ['#1d2230', '#1757ac', '#2370cd', '#338ced', '#6aabf1', '#b6d5f8'];
 
-export const TIER_CHIP: Record<TierKey, string> = {
-  vip: 'bg-[#F5C542]/15 text-[#F5C542] border-[#F5C542]/50',
-  regular: 'bg-jdgreen/15 text-jdgreen border-jdgreen/50',
-  new: 'bg-sky-500/15 text-sky-400 border-sky-500/50',
-  not_verified: 'bg-jdred/15 text-jdred border-jdred/50',
-  none: 'bg-white/5 text-slate border-line',
-  guest: 'bg-white/5 text-slate border-line',
-};
+
 const TIER_BAR: Record<TierKey, string> = {
   vip: '#F5C542',
   regular: '#1FAE74',
@@ -63,7 +56,6 @@ const TIER_BAR: Record<TierKey, string> = {
   not_verified: '#C8202F',
   guest: '#4B5563',
 };
-const TIER_NAME: Record<TierKey, string> = { ...TIER_LABELS, none: 'NO TIER', guest: 'NO ACCOUNT' };
 
 type Metric = 'revenue' | 'profit' | 'orders' | 'customers' | 'avg' | 'units';
 const METRICS: { key: Metric; label: string; money: boolean }[] = [
@@ -658,13 +650,6 @@ function titleCase(name: string) {
   return name.trim().replace(/\s+/g, ' ').replace(/(^|[\s'-])(\p{L})/gu, (_, p, c) => p + c.toUpperCase()) || 'No Name';
 }
 
-export function TierChip({ tier }: { tier: TierKey }) {
-  return (
-    <span className={`text-[9px] font-extrabold tracking-wider px-1.5 py-0.5 rounded-full border whitespace-nowrap ${TIER_CHIP[tier]}`}>
-      {TIER_NAME[tier]}
-    </span>
-  );
-}
 
 function Seg({
   options,

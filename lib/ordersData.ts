@@ -4,7 +4,8 @@ import { supabaseServer } from './supabase';
 import { fetchAll } from './fetchAll';
 import { getOnHand } from './data';
 import { reviewsFor } from './reviews';
-import { OPEN_STATUSES, type Order, type PublicOrder } from './orders';
+import { OPEN_STATUSES, isNotVerified, type Order, type PublicOrder } from './orders';
+import { computeTiers, type CustomerTier } from './tiers';
 import type { LineItem } from './types';
 
 /**
@@ -48,7 +49,7 @@ export async function getOrders(): Promise<Order[]> {
       .order('id', { ascending: true })
       .range(from, to)
   );
-  const marked = await markNewCustomers(orders);
+  const marked = await markTiers(await markNewCustomers(orders));
   const reviews = await reviewsFor(marked.filter((o) => o.status === 'delivered').map((o) => o.id));
   return marked.map((o) => {
     const r = reviews.get(o.id);
@@ -101,6 +102,52 @@ export async function markNewCustomers(orders: Order[]): Promise<Order[]> {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Customer tiers on Order Admin (same rule as Customer Admin, lib/tiers.ts)
+// ---------------------------------------------------------------------------
+
+const TIER_CACHE_MS = 60 * 1000;
+let tierCache: { at: number; tiers: Map<string, CustomerTier | null> } | null = null;
+
+async function currentTiers(): Promise<Map<string, CustomerTier | null>> {
+  if (tierCache && Date.now() - tierCache.at < TIER_CACHE_MS) return tierCache.tiers;
+  const sb = supabaseServer();
+  const rows = await fetchAll<{ customer_id: string; total: number; status: string; cancel_reason: string | null }>((from, to) =>
+    sb
+      .from('orders')
+      .select('customer_id, total, status, cancel_reason')
+      .not('customer_id', 'is', null)
+      .order('id', { ascending: true })
+      .range(from, to)
+  );
+  const by = new Map<string, { id: string; orders: number; spent: number; delivered: number; notVerified: boolean }>();
+  for (const r of rows) {
+    const c = by.get(r.customer_id) ?? { id: r.customer_id, orders: 0, spent: 0, delivered: 0, notVerified: false };
+    if (r.status === 'cancelled') {
+      if (isNotVerified(r.cancel_reason)) c.notVerified = true;
+    } else {
+      c.orders += 1;
+      c.spent += Number(r.total);
+      if (r.status === 'delivered') c.delivered += 1;
+    }
+    by.set(r.customer_id, c);
+  }
+  const tiers = computeTiers(Array.from(by.values()));
+  tierCache = { at: Date.now(), tiers };
+  return tiers;
+}
+
+/** Adds each order's customer tier. Orders from before accounts get none. */
+export async function markTiers(orders: Order[]): Promise<Order[]> {
+  if (!orders.some((o) => o.customer_id)) return orders;
+  try {
+    const tiers = await currentTiers();
+    return orders.map((o) => (o.customer_id ? { ...o, tier: tiers.get(o.customer_id) ?? null } : o));
+  } catch {
+    return orders; // never let tiers break the queue
+  }
+}
+
 export function toPublicOrder(o: Order): PublicOrder {
   return {
     order_number: o.order_number,
@@ -144,7 +191,7 @@ export async function getOpenOrders(): Promise<Order[]> {
     .in('status', OPEN_STATUSES)
     .order('created_at', { ascending: true });
   if (error) throw new Error(error.message);
-  return markNewCustomers((data ?? []) as Order[]);
+  return markTiers(await markNewCustomers((data ?? []) as Order[]));
 }
 
 // ---------------------------------------------------------------------------

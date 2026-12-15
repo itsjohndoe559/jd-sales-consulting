@@ -23,7 +23,7 @@ type OrderLite = Pick<
   'id' | 'order_number' | 'public_token' | 'items' | 'total' | 'status' | 'city' | 'payment_method' | 'created_at' | 'cancel_reason'
 > & { customer_id: string | null };
 
-import { REGULAR_MIN_ORDERS, VIP_TOP_N, type CustomerTier } from './tiers';
+import { computeTiers, type CustomerTier } from './tiers';
 export type { CustomerTier } from './tiers';
 
 export type CustomerSummary = {
@@ -88,18 +88,10 @@ function topKey(counts: Map<string, number>) {
 }
 
 function assignTiers(list: CustomerSummary[]) {
-  const proven = list.filter((c) => c.delivered > 0);
-  const vip = new Set<string>();
-  const top = (cmp: (a: CustomerSummary, b: CustomerSummary) => number) =>
-    [...proven].sort(cmp).slice(0, VIP_TOP_N).forEach((c) => vip.add(c.id));
-  top((a, b) => b.spent - a.spent || b.orders - a.orders);
-  top((a, b) => b.orders - a.orders || b.spent - a.spent);
-  for (const c of list) {
-    if (c.delivered === 0) c.tier = c.tier === 'not_verified' ? 'not_verified' : 'new';
-    else if (vip.has(c.id)) c.tier = 'vip';
-    else if (c.orders >= REGULAR_MIN_ORDERS) c.tier = 'regular';
-    else c.tier = null;
-  }
+  const tiers = computeTiers(
+    list.map((c) => ({ id: c.id, orders: c.orders, spent: c.spent, delivered: c.delivered, notVerified: c.tier === 'not_verified' }))
+  );
+  for (const c of list) c.tier = tiers.get(c.id) ?? null;
 }
 
 export async function getCustomerStats(): Promise<CustomerStats> {

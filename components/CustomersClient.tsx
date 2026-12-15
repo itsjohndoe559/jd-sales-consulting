@@ -6,7 +6,8 @@ import { STATUS_LABELS, contactLinks, contactString, prettyContact, type Contact
 import type { CustomerStats, CustomerSummary } from '@/lib/customerStats';
 import type { TrendOrder } from '@/lib/customerTrends';
 import type { CustomerTier } from '@/lib/tiers';
-import CustomerTrends, { TierChip } from './CustomerTrends';
+import CustomerTrends from './CustomerTrends';
+import TierChip from './TierChip';
 import { ContactBadge } from './order/OrderUI';
 import { Stars } from './order/ReviewCard';
 
