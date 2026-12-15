@@ -98,6 +98,13 @@ No login. Progress bar MENU / CONTACT / PAYMENT / DELIVERY (the 4th fills when d
 
 ---
 
+## 6b. Admin look (12/15/26)
+
+- Order Admin, Customer Admin (+ Trends) and the dashboard order card share one UI kit: `components/admin/ui.tsx` (Panel, PanelHeader, PageHeader, Segmented, Tabs, Switch, Menu, DeltaPill, Sparkline, MeterBar, Avatar, EmptyState, inline SVG `Icon` set) + the `.panel` surface in `globals.css`. Reuse these for any new admin page.
+- Status colors live in `STATUS_STYLE` (components/OrdersClient.tsx): new red, accepted amber, on the way blue, delivered green. Order cards have a Received -> Accepted -> On The Way -> Delivered tracker with times, a waiting timer (amber at 20m, red at 45m), a red NEW CUSTOMER banner, a colored main button per step and a ⋯ menu (Copy Link / Cancel / Delete). Completed orders are a compact list that expands into the full card.
+- Store open/closed (`components/StoreStatusToggle.tsx`) is an iOS-style switch; closing opens a picker with Back In 30 Min / 1 Hour / 2 Hours / Tomorrow 10 AM / No Time or a custom time.
+- Trends uses a Shopify-style metrics bar (click a metric to chart it, sparklines, % vs previous period) with a dashed previous-period line on the main chart. Comparisons are hidden when the previous window had no orders.
+
 ## 7. Architecture rules (learned the hard way)
 
 - **`force-dynamic`** - every API route / page reading Supabase needs `export const dynamic = 'force-dynamic'` and `revalidate = 0`, or Next caches empty responses forever. `lib/supabase.ts` also forces `cache: 'no-store'`.

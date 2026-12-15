@@ -16,6 +16,16 @@ export const TIER_CHIP: Record<TierKey, string> = {
 
 export const TIER_NAME: Record<TierKey, string> = { ...TIER_LABELS, none: 'NO TIER', guest: 'NO ACCOUNT' };
 
+/** Same names in regular case, for lists and legends. */
+export const TIER_TITLE: Record<TierKey, string> = {
+  vip: 'VIP',
+  regular: 'Regular',
+  new: 'New',
+  not_verified: 'Not Verified',
+  none: 'No Tier',
+  guest: 'No Account',
+};
+
 export default function TierChip({ tier, size = 'sm' }: { tier: TierKey; size?: 'sm' | 'md' }) {
   return (
     <span

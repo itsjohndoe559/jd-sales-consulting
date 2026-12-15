@@ -4,14 +4,10 @@ import { useLiveOrders } from '@/hooks/useLiveOrders';
 import TierChip from './TierChip';
 import Link from 'next/link';
 import { money, dateTime } from '@/lib/format';
-import { STATUS_LABELS, type Order } from '@/lib/orders';
+import type { Order } from '@/lib/orders';
 import StoreStatusToggle from './StoreStatusToggle';
-
-const STATUS_CHIP: Record<string, string> = {
-  new: 'bg-jdred text-white',
-  accepted: 'bg-white/10 text-white',
-  on_the_way: 'bg-jdgreen/20 text-jdgreen',
-};
+import { StatusPill, STATUS_STYLE } from './OrdersClient';
+import { Icon, LiveDot } from './admin/ui';
 
 /**
  * Dashboard strip for delivery orders: how many are open, plus the one to
@@ -28,68 +24,97 @@ export default function OrderAdminPreview({ initial }: { initial: Order[] | null
 
   if (orders === null) return null;
 
-  const current =
-    orders.find((o) => o.status === 'on_the_way') ?? orders.find((o) => o.status === 'accepted');
+  const current = orders.find((o) => o.status === 'on_the_way') ?? orders.find((o) => o.status === 'accepted');
   const focus = current ?? orders.find((o) => o.status === 'new');
   const newCount = orders.filter((o) => o.status === 'new').length;
+  const acceptedCount = orders.filter((o) => o.status === 'accepted').length;
+  const otwCount = orders.filter((o) => o.status === 'on_the_way').length;
   const units = focus?.items.reduce((s, i) => s + i.qty, 0) ?? 0;
 
   return (
-    <div className={`card border-t-2 ${newCount > 0 ? 'border-t-jdred' : 'border-t-jdgreen'} p-4 mb-6`}>
-      <div className="flex flex-wrap items-stretch gap-4">
-        <div className="min-w-[110px]">
-          <div className="text-[11px] tracking-wide text-slate uppercase">Open Orders</div>
-          <div className="flex items-start gap-3 mt-1">
-            <div>
-              <div className="text-3xl font-bold tabular leading-9">{orders.length}</div>
-              {newCount > 0 && <div className="text-xs text-jdred mt-1">{newCount} New</div>}
-            </div>
-            <StoreStatusToggle compact />
+    <div className={`panel mb-6 ${newCount > 0 ? 'ring-1 ring-[#ff4d5a]/30' : ''}`} style={{ padding: 0 }}>
+      <div className="flex flex-col lg:flex-row">
+        {/* Count + store */}
+        <div className="p-5 lg:w-[290px] flex flex-col gap-4 border-b lg:border-b-0 lg:border-r border-white/[0.06]">
+          <div className="flex items-center gap-2 text-sm text-white/60">
+            <LiveDot color={newCount > 0 ? 'bg-[#ff4d5a]' : 'bg-jdgreen'} />
+            Live Orders
           </div>
+          <div className="flex items-end gap-3">
+            <div className="text-4xl font-semibold tabular tracking-tight leading-none">{orders.length}</div>
+            <div className="flex gap-1.5 pb-1">
+              <MiniCount n={newCount} status="new" label="New" />
+              <MiniCount n={acceptedCount} status="accepted" label="Accepted" />
+              <MiniCount n={otwCount} status="on_the_way" label="On The Way" />
+            </div>
+          </div>
+          <StoreStatusToggle compact />
         </div>
 
-        <div className="flex-1 min-w-[220px] border-t sm:border-t-0 sm:border-l border-line pt-3 sm:pt-0 sm:pl-4">
+        {/* Focus order */}
+        <div className="flex-1 p-5 min-w-0">
           {focus ? (
-            <>
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] tracking-wide text-slate uppercase">
-                  {current ? 'Current Order' : 'New Order'}
-                </span>
-                <span className={`text-[11px] px-2 py-0.5 rounded-full ${STATUS_CHIP[focus.status]}`}>
-                  {STATUS_LABELS[focus.status]}
-                </span>
+            <div className="flex flex-col gap-3 h-full">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-medium text-white/45">{current ? 'Current Order' : 'Next Up'}</span>
+                <StatusPill status={focus.status} />
                 {focus.new_customer && (
-                  <span className="text-xs font-extrabold tracking-wide text-jdred uppercase">New Customer</span>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#ff4d5a] text-white text-[10px] font-extrabold tracking-wider px-2 py-0.5">
+                    <Icon name="shield" size={11} /> NEW CUSTOMER
+                  </span>
                 )}
                 {focus.tier && !(focus.tier === 'new' && focus.new_customer) && <TierChip tier={focus.tier} />}
               </div>
-              <div className="flex items-baseline justify-between gap-3 mt-1">
-                <div className="font-bold">
-                  #{focus.order_number} · {focus.city}
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="text-lg font-semibold tracking-tight">
+                    #{focus.order_number} <span className="text-white/40 font-normal">·</span> {focus.city}
+                  </div>
+                  <div className="text-xs text-white/45 mt-0.5">
+                    {dateTime(focus.created_at)} · {units} Item{units === 1 ? '' : 's'} · {focus.payment_method}
+                  </div>
                 </div>
-                <div className="text-xl font-bold tabular">{money(Number(focus.total))}</div>
+                <div className="text-2xl font-semibold tabular tracking-tight">{money(Number(focus.total))}</div>
               </div>
-              <div className="text-xs text-slate mt-0.5">
-                {dateTime(focus.created_at)} · {units} Item{units === 1 ? '' : 's'} · {focus.payment_method}
+              <div className="flex flex-wrap gap-1.5">
+                {focus.items.slice(0, 4).map((i) => (
+                  <span key={`${i.sku}::${i.flavor ?? ''}`} className="inline-flex items-center gap-1.5 rounded-lg bg-white/[0.05] border border-white/[0.06] px-2 py-1 text-xs">
+                    <span className="font-bold tabular">{i.qty}×</span>
+                    <span className="truncate max-w-[160px]">{i.flavor ? `${i.tag || i.name} · ${i.flavor}` : i.tag || i.name}</span>
+                  </span>
+                ))}
+                {focus.items.length > 4 && <span className="text-xs text-white/40 self-center">+{focus.items.length - 4} More</span>}
               </div>
-              <div className="text-sm mt-2 truncate">
-                {focus.items.map((i) => `${i.qty}× ${i.flavor ? `${i.name} · ${i.flavor}` : i.name}`).join(', ')}
-              </div>
-            </>
+            </div>
           ) : (
-            <div className="h-full flex items-center text-sm text-slate">No Open Orders</div>
+            <div className="h-full min-h-[100px] flex flex-col items-center justify-center text-center">
+              <Icon name="inbox" size={22} className="text-white/30 mb-2" />
+              <div className="text-sm font-medium">No Open Orders</div>
+              <div className="text-xs text-white/40">New orders show up here live.</div>
+            </div>
           )}
         </div>
 
-        <div className="flex items-center w-full sm:w-auto">
+        {/* CTA */}
+        <div className="p-5 pt-0 lg:pt-5 flex items-center">
           <Link
             href="/order-adminJD"
-            className="w-full sm:w-auto text-center bg-jdred text-white rounded-full px-5 py-2 text-sm font-medium"
+            className="w-full lg:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-white text-ink px-5 py-2.5 text-sm font-semibold hover:bg-white/90 transition-colors"
           >
-            Open Order Admin
+            Open Orders <Icon name="chevronRight" size={16} />
           </Link>
         </div>
       </div>
     </div>
+  );
+}
+
+function MiniCount({ n, status, label }: { n: number; status: 'new' | 'accepted' | 'on_the_way'; label: string }) {
+  if (!n) return null;
+  return (
+    <span title={label} className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${STATUS_STYLE[status].pill}`}>
+      <span className={`w-1.5 h-1.5 rounded-full ${STATUS_STYLE[status].dot}`} />
+      {n}
+    </span>
   );
 }

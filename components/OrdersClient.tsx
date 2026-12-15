@@ -1,22 +1,23 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import TierChip from './TierChip';
 import { useLiveOrders } from '@/hooks/useLiveOrders';
-import { money, dateTime } from '@/lib/format';
+import { money, dateTime, businessDateStr, todayInBusinessTz, BUSINESS_TIMEZONE } from '@/lib/format';
 import StoreStatusToggle from './StoreStatusToggle';
 import PaymentEmblem from './order/PaymentEmblem';
+import { ContactBadge } from './order/OrderUI';
 import { Stars } from './order/ReviewCard';
+import { EmptyState, Icon, LiveDot, Menu, MenuItem, PageHeader, Tabs, type IconName } from './admin/ui';
 import {
   CANCEL_REASONS,
   OPEN_STATUSES,
   type CancelReason,
   STATUS_LABELS,
-  formatPhone,
-  isPhoneContact,
   contactLinks,
   contactLabel,
   directionsUrl,
+  parseContactString,
   type Order,
   type OrderAction,
   type OrderStatus,
@@ -24,35 +25,68 @@ import {
 
 const REFRESH_MS = 8_000;
 
-const STATUS_CHIP: Record<OrderStatus, string> = {
-  new: 'bg-jdred text-white',
-  accepted: 'bg-white/10 text-white',
-  on_the_way: 'bg-jdgreen/20 text-jdgreen',
-  delivered: 'bg-jdgreen text-white',
-  cancelled: 'bg-white/5 text-slate',
+/** One color per status, used by pills, the tracker, section dots and buttons. */
+export const STATUS_STYLE: Record<OrderStatus, { dot: string; pill: string; text: string }> = {
+  new: { dot: 'bg-[#ff4d5a]', pill: 'bg-[#ff4d5a]/15 text-[#ff7b84] ring-[#ff4d5a]/30', text: 'text-[#ff7b84]' },
+  accepted: { dot: 'bg-[#f5b342]', pill: 'bg-[#f5b342]/15 text-[#f7c56a] ring-[#f5b342]/30', text: 'text-[#f7c56a]' },
+  on_the_way: { dot: 'bg-[#4c9dff]', pill: 'bg-[#4c9dff]/15 text-[#7db8ff] ring-[#4c9dff]/30', text: 'text-[#7db8ff]' },
+  delivered: { dot: 'bg-[#22c55e]', pill: 'bg-[#22c55e]/15 text-[#4ade80] ring-[#22c55e]/30', text: 'text-[#4ade80]' },
+  cancelled: { dot: 'bg-white/30', pill: 'bg-white/[0.06] text-white/55 ring-white/10', text: 'text-white/55' },
 };
 
-/** The one main button for each open status. */
-const NEXT_STEP: Partial<Record<OrderStatus, { action: OrderAction; label: string }>> = {
-  new: { action: 'accept', label: 'Accept Order' },
-  accepted: { action: 'on_the_way', label: "I'm On The Way" },
-  on_the_way: { action: 'delivered', label: 'Delivered' },
+export function StatusPill({ status }: { status: OrderStatus }) {
+  const s = STATUS_STYLE[status];
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset whitespace-nowrap ${s.pill}`}>
+      <span className={`w-1.5 h-1.5 rounded-full ${s.dot}`} />
+      {STATUS_LABELS[status]}
+    </span>
+  );
+}
+
+/** The main button for each open status. */
+const NEXT_STEP: Partial<Record<OrderStatus, { action: OrderAction; label: string; icon: IconName; cls: string }>> = {
+  new: { action: 'accept', label: 'Accept Order', icon: 'check', cls: 'bg-jdred hover:bg-[#d92636] shadow-[0_8px_20px_-8px_rgba(200,32,47,.8)]' },
+  accepted: { action: 'on_the_way', label: "I'm On The Way", icon: 'truck', cls: 'bg-[#2f7bea] hover:bg-[#3b86f5] shadow-[0_8px_20px_-8px_rgba(47,123,234,.8)]' },
+  on_the_way: { action: 'delivered', label: 'Mark Delivered', icon: 'checkCircle', cls: 'bg-[#16a34a] hover:bg-[#1bb553] shadow-[0_8px_20px_-8px_rgba(22,163,74,.8)]' },
 };
+
+/** "9:41 PM" (Pacific). */
+function clock(iso: string | null) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: BUSINESS_TIMEZONE });
+}
+
+function elapsed(iso: string) {
+  const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  if (mins < 1) return { text: 'Just Now', mins };
+  if (mins < 60) return { text: `${mins}m`, mins };
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return { text: `${hrs}h ${mins % 60}m`, mins };
+  return { text: `${Math.floor(hrs / 24)}d`, mins };
+}
 
 export default function OrdersClient({ orders: initialOrders }: { orders: Order[] }) {
   const [tab, setTab] = useState<'open' | 'done'>('open');
   const [busy, setBusy] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [openRow, setOpenRow] = useState<string | null>(null);
+  const [, setTick] = useState(0);
 
   // New orders and status changes show up on their own (no reload needed).
   const { orders: live, reload } = useLiveOrders('/api/orders?scope=all', initialOrders, REFRESH_MS);
   const orders = live ?? initialOrders;
 
+  // Keep the "waiting 12m" timers moving.
+  useEffect(() => {
+    const id = setInterval(() => setTick((t) => t + 1), 30_000);
+    return () => clearInterval(id);
+  }, []);
+
   const open = orders
     .filter((o) => OPEN_STATUSES.includes(o.status))
     .sort((a, b) => a.created_at.localeCompare(b.created_at)); // oldest first
   const done = orders.filter((o) => !OPEN_STATUSES.includes(o.status));
-  const list = tab === 'open' ? open : done;
 
   const [cancelFor, setCancelFor] = useState<Order | null>(null);
 
@@ -118,124 +152,186 @@ export default function OrdersClient({ orders: initialOrders }: { orders: Order[
     accepted: open.filter((o) => o.status === 'accepted').length,
     on_the_way: open.filter((o) => o.status === 'on_the_way').length,
   };
+  const today = todayInBusinessTz();
+  const deliveredToday = done.filter((o) => o.status === 'delivered' && o.delivered_at && businessDateStr(o.delivered_at) === today);
+  const todaySales = deliveredToday.reduce((s, o) => s + Number(o.subtotal), 0);
+
   // Open tab is grouped so a run is easy to see: new first (needs action).
-  const sections: { status: OrderStatus; label: string; orders: Order[] }[] =
-    tab === 'open'
-      ? (['new', 'accepted', 'on_the_way'] as OrderStatus[])
-          .map((st) => ({ status: st, label: STATUS_LABELS[st], orders: open.filter((o) => o.status === st) }))
-          .filter((sec) => sec.orders.length > 0)
-      : [{ status: 'delivered', label: '', orders: done }];
+  const sections = (['new', 'accepted', 'on_the_way'] as OrderStatus[])
+    .map((st) => ({ status: st, label: st === 'new' ? 'Needs Action' : STATUS_LABELS[st], orders: open.filter((o) => o.status === st) }))
+    .filter((sec) => sec.orders.length > 0);
+
+  const cardProps = (o: Order) => ({
+    o,
+    busy: busy === o.id,
+    copied: copied === o.id,
+    onAct: (a: OrderAction) => act(o, a),
+    onCopy: () => copyLink(o),
+    onDelete: () => remove(o),
+  });
 
   return (
-    <div className="max-w-3xl">
+    <div className="max-w-4xl">
       {cancelFor && (
-        <CancelModal
-          order={cancelFor}
-          onClose={() => setCancelFor(null)}
-          onConfirm={(reason) => act(cancelFor, 'cancel', reason)}
+        <CancelModal order={cancelFor} onClose={() => setCancelFor(null)} onConfirm={(reason) => act(cancelFor, 'cancel', reason)} />
+      )}
+
+      <PageHeader
+        title="Orders"
+        sub={
+          <>
+            <LiveDot />
+            <span>Live</span>
+            <span className="text-white/20">·</span>
+            <a href="/order" target="_blank" className="inline-flex items-center gap-1 hover:text-white transition-colors">
+              View Order Page <Icon name="external" size={12} />
+            </a>
+          </>
+        }
+        right={<StoreStatusToggle />}
+      />
+
+      {/* Pipeline */}
+      <div className="panel grid grid-cols-2 md:grid-cols-4 mb-8 overflow-hidden">
+        <PipeStat label="Needs Action" value={counts.new} status="new" hot={counts.new > 0} />
+        <PipeStat label="Accepted" value={counts.accepted} status="accepted" />
+        <PipeStat label="On The Way" value={counts.on_the_way} status="on_the_way" />
+        <div className="p-4 md:p-5 border-t border-l md:border-t-0 border-white/[0.06]">
+          <div className="flex items-center gap-2 text-xs text-white/50">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#22c55e]" /> Delivered Today
+          </div>
+          <div className="text-[26px] font-semibold tabular tracking-tight mt-1 leading-none">{deliveredToday.length}</div>
+          <div className="text-xs text-white/45 mt-1.5 tabular">{money(todaySales)} In Sales</div>
+        </div>
+      </div>
+
+      <div className="mb-5">
+        <Tabs<'open' | 'done'>
+          options={[
+            { key: 'open', label: 'Active', count: open.length },
+            { key: 'done', label: 'Completed', count: done.length },
+          ]}
+          value={tab}
+          onChange={setTab}
         />
-      )}
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4 mb-5">
-        <div>
-          <h1 className="text-2xl font-bold">Order Admin</h1>
-          <a href="/order" target="_blank" className="text-sm text-slate hover:text-white inline-flex items-center gap-1 mt-0.5">
-            Open Order Page <span aria-hidden="true">↗</span>
-          </a>
+      </div>
+
+      {tab === 'open' ? (
+        open.length === 0 ? (
+          <div className="panel">
+            <EmptyState icon="inbox" title="You're All Caught Up" sub="New orders pop in here automatically." />
+          </div>
+        ) : (
+          <div className="flex flex-col gap-8">
+            {sections.map((sec) => (
+              <section key={sec.status}>
+                <div className="flex items-center gap-2 mb-3">
+                  <span className={`w-2 h-2 rounded-full ${STATUS_STYLE[sec.status].dot}`} />
+                  <h2 className="text-sm font-semibold">{sec.label}</h2>
+                  <span className="text-xs text-white/40 tabular">{sec.orders.length}</span>
+                </div>
+                <div className="flex flex-col gap-4">
+                  {sec.orders.map((o) => (
+                    <OrderCard key={o.id} {...cardProps(o)} />
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        )
+      ) : done.length === 0 ? (
+        <div className="panel">
+          <EmptyState icon="receipt" title="No Completed Orders Yet" />
         </div>
-        <StoreStatusToggle />
-      </div>
-
-      {/* Stats */}
-      <div className="grid grid-cols-2 gap-3 mb-5 sm:max-w-md">
-        <Stat label="New Orders" value={counts.new} accent={counts.new > 0 ? 'red' : undefined} />
-        {/* Active = accepted + on the way (being worked on). */}
-        <Stat label="Active Orders" value={counts.accepted + counts.on_the_way} accent={counts.accepted + counts.on_the_way > 0 ? 'green' : undefined} />
-      </div>
-
-      {/* Tabs */}
-      <div className="grid grid-cols-2 gap-1 bg-paper rounded-full p-1 text-sm mb-5 sm:w-72">
-        {(['open', 'done'] as const).map((t) => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            className={`py-2 rounded-full font-medium transition-colors ${tab === t ? 'bg-jdred text-white' : 'text-slate hover:text-white'}`}
-          >
-            {t === 'open' ? `Open (${open.length})` : `Done (${done.length})`}
-          </button>
-        ))}
-      </div>
-
-      {list.length === 0 && (
-        <div className="card p-10 text-center">
-          <div className="text-3xl mb-2" aria-hidden="true">{tab === 'open' ? '📭' : '🗂️'}</div>
-          <div className="font-semibold">{tab === 'open' ? 'No Open Orders' : 'No Finished Orders'}</div>
-          {tab === 'open' && <div className="text-sm text-slate mt-1">New Orders Show Up Here Automatically</div>}
-        </div>
-      )}
-
-      <div className="flex flex-col gap-6">
-        {sections.map((sec) => (
-          <section key={sec.status}>
-            {sec.label && (
-              <div className="flex items-center gap-2 mb-2.5">
-                <span className={`w-2 h-2 rounded-full ${ACCENT_DOT[sec.status]}`} />
-                <h2 className="text-[11px] tracking-widest text-slate uppercase font-semibold">
-                  {sec.label} · {sec.orders.length}
-                </h2>
-              </div>
-            )}
-            <div className="flex flex-col gap-3">
-              {sec.orders.map((o) => (
-                <OrderCard
-                  key={o.id}
-                  o={o}
-                  busy={busy === o.id}
-                  copied={copied === o.id}
-                  onAct={(a) => act(o, a)}
-                  onCopy={() => copyLink(o)}
-                  onDelete={() => remove(o)}
-                />
-              ))}
+      ) : (
+        <div className="panel overflow-hidden" style={{ padding: 0 }}>
+          <div className="hidden md:grid grid-cols-[5.5rem_8.5rem_1fr_9rem_6rem_1.5rem] gap-4 px-5 py-3 text-xs font-medium text-white/40 border-b border-white/[0.06]">
+            <span>Order</span>
+            <span>Status</span>
+            <span>Customer</span>
+            <span>Date</span>
+            <span className="text-right">Total</span>
+            <span />
+          </div>
+          {done.map((o) => (
+            <div key={o.id} className="border-b border-white/[0.05] last:border-b-0">
+              <button
+                onClick={() => setOpenRow(openRow === o.id ? null : o.id)}
+                aria-expanded={openRow === o.id}
+                className="w-full text-left px-5 py-3.5 hover:bg-white/[0.025] transition-colors grid grid-cols-[1fr_auto] md:grid-cols-[5.5rem_8.5rem_1fr_9rem_6rem_1.5rem] gap-x-4 gap-y-1 items-center"
+              >
+                <span className="font-semibold tabular">#{o.order_number}</span>
+                <span className="md:hidden text-right font-semibold tabular">{money(Number(o.total))}</span>
+                <span>
+                  <StatusPill status={o.status} />
+                </span>
+                <span className="md:hidden text-right text-xs text-white/45">{dateTime(o.created_at)}</span>
+                <span className="col-span-2 md:col-span-1 flex items-center gap-2 min-w-0 text-sm text-white/70">
+                  <span className="truncate">{contactLabel(o.phone)}</span>
+                  {o.tier && <TierChip tier={o.tier} />}
+                  {o.review && <Stars rating={o.review.rating} size={11} />}
+                </span>
+                <span className="hidden md:block text-sm text-white/45">{dateTime(o.created_at)}</span>
+                <span className="hidden md:block text-right font-semibold tabular">{money(Number(o.total))}</span>
+                <Icon name="chevronDown" size={16} className={`hidden md:block text-white/30 transition-transform ${openRow === o.id ? 'rotate-180' : ''}`} />
+              </button>
+              {openRow === o.id && (
+                <div className="px-3 pb-3 md:px-5 md:pb-5">
+                  <OrderCard {...cardProps(o)} />
+                </div>
+              )}
             </div>
-          </section>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
-const ACCENT: Record<OrderStatus, string> = {
-  new: '#C8202F',
-  accepted: '#8A93A0',
-  on_the_way: '#1FAE74',
-  delivered: '#1FAE74',
-  cancelled: '#2A2D33',
-};
-const ACCENT_DOT: Record<OrderStatus, string> = {
-  new: 'bg-jdred',
-  accepted: 'bg-slate',
-  on_the_way: 'bg-jdgreen',
-  delivered: 'bg-jdgreen',
-  cancelled: 'bg-line',
-};
-
-function timeAgo(iso: string) {
-  const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
-  if (mins < 1) return 'Just Now';
-  if (mins < 60) return `${mins}m Ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ${mins % 60}m Ago`;
-  return `${Math.floor(hrs / 24)}d Ago`;
+function PipeStat({ label, value, status, hot }: { label: string; value: number; status: OrderStatus; hot?: boolean }) {
+  return (
+    <div className={`p-4 md:p-5 [&:nth-child(2)]:border-l [&:nth-child(3)]:border-t md:[&:nth-child(3)]:border-t-0 md:[&:nth-child(n+2)]:border-l border-white/[0.06] ${hot ? 'bg-[#ff4d5a]/[0.06]' : ''}`}>
+      <div className="flex items-center gap-2 text-xs text-white/50">
+        <span className={`w-1.5 h-1.5 rounded-full ${STATUS_STYLE[status].dot} ${hot ? 'animate-pulse' : ''}`} /> {label}
+      </div>
+      <div className={`text-[26px] font-semibold tabular tracking-tight mt-1 leading-none ${hot ? STATUS_STYLE[status].text : ''}`}>{value}</div>
+    </div>
+  );
 }
 
-function Stat({ label, value, accent }: { label: string; value: string | number; accent?: 'red' | 'green' }) {
+/** Received -> Accepted -> On The Way -> Delivered, with the time each happened. */
+function Tracker({ o }: { o: Order }) {
+  const steps: { label: string; at: string | null }[] = [
+    { label: 'Received', at: o.created_at },
+    { label: 'Accepted', at: o.accepted_at },
+    { label: 'On The Way', at: o.on_the_way_at },
+    { label: 'Delivered', at: o.delivered_at },
+  ];
+  const reached = o.status === 'cancelled' ? steps.filter((s) => s.at).length - 1 : ['new', 'accepted', 'on_the_way', 'delivered'].indexOf(o.status);
+  const cancelled = o.status === 'cancelled';
+  const color = cancelled ? 'bg-white/30' : STATUS_STYLE[o.status].dot;
   return (
-    <div className="card p-3">
-      <div className="text-[10px] tracking-widest text-slate uppercase">{label}</div>
-      <div className={`text-2xl font-bold tabular mt-0.5 ${accent === 'red' ? 'text-jdred' : accent === 'green' ? 'text-jdgreen' : ''}`}>
-        {value}
-      </div>
+    <div className="grid grid-cols-4">
+      {steps.map((s, i) => {
+        const on = i <= reached;
+        const current = i === reached && !cancelled && o.status !== 'delivered';
+        return (
+          <div key={s.label} className="relative flex flex-col items-center text-center">
+            {i > 0 && (
+              <span className={`absolute top-[9px] right-1/2 w-full h-0.5 -z-0 ${i <= reached ? color : 'bg-white/[0.08]'}`} />
+            )}
+            <span
+              className={`relative z-10 w-5 h-5 rounded-full flex items-center justify-center ring-4 ring-[#15171b] ${
+                on ? `${color} text-white` : 'bg-[#2a2e35] text-transparent'
+              }`}
+            >
+              {current ? <span className="w-2 h-2 rounded-full bg-white animate-pulse" /> : on ? <Icon name="check" size={11} strokeWidth={3} /> : null}
+            </span>
+            <span className={`text-[11px] font-medium mt-1.5 ${on ? 'text-white/85' : 'text-white/30'}`}>{s.label}</span>
+            <span className="text-[10px] text-white/40 tabular h-3.5">{on && s.at ? clock(s.at) : ''}</span>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -260,52 +356,112 @@ function OrderCard({
   const address = `${o.address_line}, ${o.city}, CA${o.zip ? ` ${o.zip}` : ''}`;
   const units = o.items.reduce((s, i) => s + i.qty, 0);
   const contact = contactLabel(o.phone);
+  const contactType = parseContactString(o.phone)?.type ?? 'phone';
+  const showNew = !!o.new_customer && isOpen;
+  const wait = elapsed(o.created_at);
+  const waitCls = !isOpen ? '' : wait.mins >= 45 ? 'text-[#ff7b84] bg-[#ff4d5a]/12' : wait.mins >= 20 ? 'text-[#f7c56a] bg-[#f5b342]/12' : 'text-white/60 bg-white/[0.05]';
+  const itemsTotal = o.items.reduce((s, i) => s + (i.oldPrice && i.oldPrice > i.price ? i.oldPrice : i.price) * i.qty, 0);
 
   return (
-    <div className="card overflow-hidden" style={{ borderLeft: `4px solid ${ACCENT[o.status]}` }}>
-      {/* Top row */}
-      <div className="flex items-start justify-between gap-3 p-4 pb-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-lg font-bold">#{o.order_number}</span>
-            <span className={`text-[11px] px-2 py-0.5 rounded-full ${STATUS_CHIP[o.status]}`}>{STATUS_LABELS[o.status]}</span>
-            {o.new_customer && o.status !== 'cancelled' && o.status !== 'delivered' && (
-              <span className="text-base font-extrabold tracking-wide text-jdred uppercase">New Customer</span>
-            )}
-            {/* Tier chip; NEW is skipped when the big NEW CUSTOMER flag already says it. */}
-            {o.tier && !(o.tier === 'new' && o.new_customer && isOpen) && <TierChip tier={o.tier} size="md" />}
-            {o.transaction_id && isOpen && (
-              <span className="text-[10px] tracking-widest text-jdgreen border border-jdgreen/40 rounded-full px-2 py-0.5">SOLD</span>
-            )}
+    <article
+      className={`rounded-2xl overflow-hidden border bg-[#15171b] shadow-[0_1px_2px_rgba(0,0,0,.4),0_16px_40px_-20px_rgba(0,0,0,.8)] ${
+        showNew ? 'border-[#ff4d5a]/40' : 'border-white/[0.07]'
+      }`}
+    >
+      {/* New customer alert */}
+      {showNew && (
+        <div className="relative flex items-center gap-3 px-5 py-3 bg-gradient-to-r from-[#ff4d5a]/25 via-[#ff4d5a]/10 to-transparent border-b border-[#ff4d5a]/25">
+          <span className="w-9 h-9 rounded-xl bg-[#ff4d5a] text-white flex items-center justify-center shadow-[0_6px_16px_-4px_rgba(255,77,90,.7)]">
+            <Icon name="shield" size={18} />
+          </span>
+          <div className="min-w-0">
+            <div className="text-[15px] font-extrabold tracking-wide text-white">NEW CUSTOMER</div>
+            <div className="text-xs text-white/65">First Order - Verify Them Before You Drive</div>
           </div>
-          <div className="text-xs text-slate mt-0.5">
-            {isOpen ? timeAgo(o.created_at) : dateTime(o.created_at)} · {units} Item{units === 1 ? '' : 's'}
+          {o.tier === 'not_verified' && (
+            <span className="ml-auto">
+              <TierChip tier="not_verified" size="md" />
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Header */}
+      <div className="flex items-start justify-between gap-4 px-5 pt-4">
+        <div className="flex items-start gap-3 min-w-0">
+          <span className="mt-0.5">
+            <ContactBadge type={contactType} size={40} />
+          </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-lg font-semibold tracking-tight">#{o.order_number}</span>
+              <StatusPill status={o.status} />
+              {o.tier && !(o.tier === 'new' && showNew) && !(o.tier === 'not_verified' && showNew) && <TierChip tier={o.tier} size="md" />}
+              {o.transaction_id && isOpen && (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold tracking-wider text-[#4ade80] bg-[#22c55e]/12 rounded-full px-2 py-0.5">
+                  <Icon name="receipt" size={11} /> SOLD
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2 text-xs text-white/50 mt-1 flex-wrap">
+              {isOpen ? (
+                <span className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-medium tabular ${waitCls}`}>
+                  <Icon name="clock" size={12} /> {wait.text}
+                </span>
+              ) : (
+                <span>{dateTime(o.created_at)}</span>
+              )}
+              <span>
+                {units} Item{units === 1 ? '' : 's'}
+              </span>
+              <span className="text-white/20">·</span>
+              <span>{o.city}</span>
+            </div>
           </div>
         </div>
         <div className="text-right shrink-0">
-          <div className="text-xl font-bold tabular">{money(Number(o.total))}</div>
-          <div className="flex items-center justify-end gap-1.5 text-xs text-slate mt-0.5">
+          <div className="text-2xl font-semibold tabular tracking-tight leading-none">{money(Number(o.total))}</div>
+          <div className="inline-flex items-center gap-1.5 text-xs text-white/55 mt-1.5">
             <PaymentEmblem method={o.payment_method} size={16} />
             {o.payment_method}
           </div>
         </div>
       </div>
 
-      <div className="grid sm:grid-cols-2 gap-3 px-4 pb-4 text-sm">
+      {/* Tracker */}
+      <div className="px-5 pt-5 pb-1">
+        <Tracker o={o} />
+      </div>
+
+      <div className="grid md:grid-cols-[1fr_1.05fr] gap-4 p-5 pt-4">
         {/* Customer */}
-        <div className="flex flex-col gap-1">
-          {o.customer_name && <div className="font-semibold">{o.customer_name}</div>}
-          <div className="text-slate">{contact}</div>
-          <div className="text-slate">{address}</div>
-          <div className="flex flex-wrap gap-2 mt-1.5">
+        <div className="flex flex-col gap-3 min-w-0">
+          <div className="flex flex-col gap-2 text-sm">
+            {o.customer_name && (
+              <div className="flex items-center gap-2.5">
+                <Icon name="user" size={15} className="text-white/40" />
+                <span className="font-semibold">{o.customer_name}</span>
+              </div>
+            )}
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Icon name={contactType === 'phone' ? 'phone' : 'message'} size={15} className="text-white/40" />
+              <span className="truncate">{contact}</span>
+            </div>
+            <div className="flex items-start gap-2.5 min-w-0">
+              <Icon name="pin" size={15} className="text-white/40 mt-0.5" />
+              <span className="text-white/80">{address}</span>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
             {contactLinks(o.phone).map((l) => (
               <a
                 key={l.label}
                 href={l.href}
                 target={l.href.startsWith('http') ? '_blank' : undefined}
                 rel="noreferrer"
-                className="bg-jdgreen/15 text-jdgreen border border-jdgreen/40 rounded-full px-3 py-1.5 text-xs font-bold hover:bg-jdgreen hover:text-white transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white/[0.05] border border-white/[0.07] px-3 py-2 text-xs font-semibold hover:bg-white/[0.09] transition-colors"
               >
+                <Icon name={l.label === 'Call' ? 'phone' : 'message'} size={14} className="text-[#4ade80]" />
                 {l.label}
               </a>
             ))}
@@ -313,100 +469,156 @@ function OrderCard({
               href={directionsUrl(address)}
               target="_blank"
               rel="noreferrer"
-              className="border border-line text-white rounded-full px-3 py-1.5 text-xs font-bold hover:border-slate"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/[0.05] border border-white/[0.07] px-3 py-2 text-xs font-semibold hover:bg-white/[0.09] transition-colors"
             >
-              Directions ↗
+              <Icon name="navigation" size={14} className="text-[#7db8ff]" />
+              Directions
             </a>
           </div>
           {o.notes && (
-            <div className="mt-2 rounded-lg bg-[#F2A93B]/10 border-l-2 border-[#F2A93B] px-3 py-2 text-[13px]">
-              <span className="font-semibold">Notes:</span> {o.notes}
+            <div className="flex gap-2.5 rounded-xl bg-[#f5b342]/[0.08] border border-[#f5b342]/20 px-3.5 py-2.5 text-[13px]">
+              <Icon name="note" size={15} className="text-[#f7c56a] mt-0.5" />
+              <span>
+                <span className="font-semibold text-[#f7c56a]">Note </span>
+                {o.notes}
+              </span>
             </div>
           )}
-          {o.cancel_reason && <div className="mt-2 text-slate">Cancelled: {o.cancel_reason}</div>}
+          {o.cancel_reason && (
+            <div className="flex items-center gap-2 text-sm text-white/55">
+              <Icon name="xCircle" size={15} /> Cancelled: {o.cancel_reason}
+            </div>
+          )}
           {o.review && (
-            <div className="mt-2 rounded-lg bg-paper px-3 py-2 text-[13px]">
+            <div className="rounded-xl bg-white/[0.03] border border-white/[0.06] px-3.5 py-2.5 text-[13px]">
               <Stars rating={o.review.rating} size={15} />
-              {o.review.feedback && <div className="text-slate italic mt-1">&ldquo;{o.review.feedback}&rdquo;</div>}
+              {o.review.feedback && <div className="text-white/60 italic mt-1">&ldquo;{o.review.feedback}&rdquo;</div>}
             </div>
           )}
         </div>
 
-        {/* Items */}
-        <div className="bg-paper rounded-lg p-3 flex flex-col gap-1.5">
+        {/* Items (receipt) */}
+        <div className="rounded-xl bg-black/25 border border-white/[0.05] p-4 flex flex-col gap-2.5 text-sm">
           {o.items.map((i) => (
-            <div key={`${i.sku}::${i.flavor ?? ''}`} className="flex justify-between gap-2">
-              <span className="min-w-0 flex gap-1.5">
-                <span className="inline-flex items-center justify-center min-w-[22px] h-[22px] rounded bg-ink text-xs font-bold tabular shrink-0">
-                  {i.qty}
-                </span>
+            <div key={`${i.sku}::${i.flavor ?? ''}`} className="flex justify-between gap-3">
+              <span className="min-w-0 flex gap-2.5">
+                <span className="inline-flex items-center justify-center min-w-[24px] h-6 rounded-md bg-white/[0.08] text-xs font-bold tabular shrink-0">{i.qty}×</span>
                 <span className="min-w-0">
-                  <span className="block">
-                    {i.tag || i.name} <span className="text-slate text-xs">({i.sku})</span>
+                  <span className="block font-medium leading-6">
+                    {i.tag || i.name} <span className="text-white/35 text-xs font-normal">{i.sku}</span>
                   </span>
-                  {i.flavor && <span className="block text-xs font-semibold text-white/80">{i.flavor}</span>}
+                  {i.flavor && <span className="block text-xs text-white/55">{i.flavor}</span>}
                 </span>
               </span>
-              <span className="tabular shrink-0">{money((i.oldPrice && i.oldPrice > i.price ? i.oldPrice : i.price) * i.qty)}</span>
+              <span className="tabular shrink-0 leading-6">{money((i.oldPrice && i.oldPrice > i.price ? i.oldPrice : i.price) * i.qty)}</span>
             </div>
           ))}
-          <div className="border-t border-line my-1" />
+          <div className="border-t border-dashed border-white/10 my-0.5" />
+          <Line label="Subtotal" value={money(itemsTotal)} />
           {(o.discounts ?? []).map((x) => (
-            <div key={x.label} className="flex justify-between text-jdgreen text-xs">
-              <span>{x.label}</span>
-              <span className="tabular">-{money(x.amount)}</span>
-            </div>
+            <Line key={x.label} label={x.label} value={`-${money(x.amount)}`} cls="text-[#4ade80]" />
           ))}
-          <div className="flex justify-between text-slate text-xs">
-            <span>Delivery ({o.city})</span>
-            <span className="tabular">{Number(o.delivery_fee) ? money(Number(o.delivery_fee)) : 'Free'}</span>
+          <Line label={`Delivery (${o.city})`} value={Number(o.delivery_fee) ? money(Number(o.delivery_fee)) : 'Free'} />
+          {Number(o.payment_fee) > 0 && <Line label={`${o.payment_method} Fee`} value={money(Number(o.payment_fee))} />}
+          <div className="flex justify-between font-semibold pt-1">
+            <span>Total</span>
+            <span className="tabular">{money(Number(o.total))}</span>
           </div>
-          {Number(o.payment_fee) > 0 && (
-            <div className="flex justify-between text-slate text-xs">
-              <span>{o.payment_method} Fee</span>
-              <span className="tabular">{money(Number(o.payment_fee))}</span>
-            </div>
-          )}
         </div>
       </div>
 
       {/* Actions */}
-      <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-t border-line bg-black/10">
-        {next && (
-          // Full-width row on phones so the main button never wraps.
-          <div className="flex gap-2 w-full sm:w-auto">
+      <div className="flex items-center gap-2 px-5 py-3.5 border-t border-white/[0.06] bg-white/[0.015]">
+        {next ? (
+          <div className="flex gap-2 flex-1 sm:flex-none">
             <button
               onClick={() => onAct(next.action)}
               disabled={busy}
-              className="flex-1 sm:flex-none whitespace-nowrap bg-jdred text-white rounded-full px-5 py-2.5 text-sm font-semibold disabled:opacity-50 active:scale-[.98] transition-transform"
+              className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2 whitespace-nowrap text-white rounded-xl px-5 py-2.5 text-sm font-semibold disabled:opacity-50 active:scale-[.98] transition-all ${next.cls}`}
             >
+              <Icon name={next.icon} size={17} strokeWidth={2.4} />
               {busy ? 'Saving...' : next.label}
             </button>
             {o.status === 'accepted' && (
               <button
                 onClick={() => onAct('delivered')}
                 disabled={busy}
-                className="whitespace-nowrap border border-line rounded-full px-4 py-2.5 text-sm hover:border-slate"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/10 px-3.5 py-2.5 text-sm font-medium text-white/80 hover:bg-white/[0.05] transition-colors"
               >
-                Delivered
+                <Icon name="checkCircle" size={15} className="text-[#4ade80]" />
+                <span className="hidden sm:inline">Delivered</span>
               </button>
             )}
           </div>
+        ) : (
+          <span className="text-xs text-white/40">{o.status === 'delivered' && o.delivered_at ? `Delivered ${dateTime(o.delivered_at)}` : ''}</span>
         )}
-        <div className="flex items-center gap-1 ml-auto">
-          {isOpen && (
-            <button onClick={() => onAct('cancel')} disabled={busy} className="text-slate rounded-full px-3 py-2 text-xs hover:text-jdred">
-              Cancel
-            </button>
-          )}
-          <button onClick={onCopy} className="text-slate rounded-full px-3 py-2 text-xs hover:text-white">
-            {copied ? 'Copied!' : 'Copy Link'}
-          </button>
-          <button onClick={onDelete} disabled={busy} className="text-slate rounded-full px-3 py-2 text-xs hover:text-jdred">
-            Delete
-          </button>
+        <div className="ml-auto">
+          <Menu
+            up
+            trigger={(isMenuOpen, toggle) => (
+              <button
+                onClick={toggle}
+                aria-label="More Actions"
+                aria-expanded={isMenuOpen}
+                className={`w-10 h-10 rounded-xl border flex items-center justify-center transition-colors ${
+                  isMenuOpen ? 'bg-white/10 border-white/20' : 'border-white/10 hover:bg-white/[0.05]'
+                } ${copied ? 'text-[#4ade80]' : 'text-white/70'}`}
+              >
+                <Icon name={copied ? 'check' : 'more'} size={18} />
+              </button>
+            )}
+          >
+            {(close) => (
+              <>
+                <MenuItem
+                  icon="copy"
+                  onClick={() => {
+                    onCopy();
+                    close();
+                  }}
+                >
+                  Copy Customer Link
+                </MenuItem>
+                {isOpen && (
+                  <MenuItem
+                    icon="xCircle"
+                    danger
+                    disabled={busy}
+                    onClick={() => {
+                      close();
+                      onAct('cancel');
+                    }}
+                  >
+                    Cancel Order
+                  </MenuItem>
+                )}
+                <div className="h-px bg-white/[0.06] my-1" />
+                <MenuItem
+                  icon="trash"
+                  danger
+                  disabled={busy}
+                  onClick={() => {
+                    close();
+                    onDelete();
+                  }}
+                >
+                  Delete Order
+                </MenuItem>
+              </>
+            )}
+          </Menu>
         </div>
       </div>
+    </article>
+  );
+}
+
+function Line({ label, value, cls = 'text-white/55' }: { label: string; value: string; cls?: string }) {
+  return (
+    <div className={`flex justify-between text-[13px] ${cls}`}>
+      <span>{label}</span>
+      <span className="tabular">{value}</span>
     </div>
   );
 }
@@ -430,11 +642,19 @@ function CancelModal({
   const [reason, setReason] = useState<CancelReason | null>(order.new_customer ? 'Not Verified' : null);
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4" role="dialog" aria-modal="true">
-      <button aria-label="Close" onClick={onClose} className="absolute inset-0 bg-black/60" />
-      <div className="relative w-full max-w-sm card p-5 shadow-2xl">
-        <div className="text-lg font-bold">Cancel #{order.order_number}?</div>
+      <button aria-label="Close" onClick={onClose} className="absolute inset-0 bg-black/70 backdrop-blur-sm animate-[fadeIn_.15s_ease-out]" />
+      <div className="relative w-full max-w-sm rounded-2xl border border-white/10 bg-[#1B1E23] p-5 shadow-[0_24px_60px_-10px_rgba(0,0,0,.9)] animate-[sheetUp_.2s_ease-out]">
+        <div className="flex items-start gap-3">
+          <span className="w-10 h-10 rounded-xl bg-jdred/15 text-[#ff6b6b] flex items-center justify-center">
+            <Icon name="xCircle" size={20} />
+          </span>
+          <div>
+            <div className="text-lg font-semibold">Cancel #{order.order_number}?</div>
+            <div className="text-xs text-white/50">Pick a reason - it decides what the customer sees.</div>
+          </div>
+        </div>
         {order.transaction_id && (
-          <p className="text-xs text-[#F2A93B] mt-1">Already Logged As A Sale - Cancelling Voids It And Puts The Items Back.</p>
+          <p className="text-xs text-[#f7c56a] bg-[#f5b342]/10 rounded-lg px-3 py-2 mt-3">Already Logged As A Sale - Cancelling Voids It And Puts The Items Back.</p>
         )}
         <div className="flex flex-col gap-2 mt-4">
           {CANCEL_REASONS.map((r) => (
@@ -442,23 +662,32 @@ function CancelModal({
               key={r}
               onClick={() => setReason(r)}
               aria-pressed={reason === r}
-              className={`text-left rounded-xl border px-4 py-3 transition-colors ${
-                reason === r ? (r === 'Not Verified' ? 'border-jdred bg-jdred/10' : 'border-white/70 bg-white/5') : 'border-line hover:border-slate'
+              className={`flex items-center gap-3 text-left rounded-xl border px-4 py-3 transition-colors ${
+                reason === r ? (r === 'Not Verified' ? 'border-jdred bg-jdred/10' : 'border-white/50 bg-white/[0.05]') : 'border-white/10 hover:border-white/25'
               }`}
             >
-              <div className={`font-bold ${r === 'Not Verified' ? 'text-jdred' : ''}`}>{r}</div>
-              <div className="text-[11px] text-slate mt-0.5">{REASON_HINT[r]}</div>
+              <span
+                className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
+                  reason === r ? (r === 'Not Verified' ? 'border-jdred' : 'border-white') : 'border-white/30'
+                }`}
+              >
+                {reason === r && <span className={`w-2 h-2 rounded-full ${r === 'Not Verified' ? 'bg-jdred' : 'bg-white'}`} />}
+              </span>
+              <span>
+                <span className={`block font-semibold text-sm ${r === 'Not Verified' ? 'text-[#ff7b84]' : ''}`}>{r}</span>
+                <span className="block text-[11px] text-white/45 mt-0.5">{REASON_HINT[r]}</span>
+              </span>
             </button>
           ))}
         </div>
         <div className="flex gap-2 mt-5">
-          <button onClick={onClose} className="flex-1 rounded-full border border-line py-2.5 text-sm hover:border-slate">
+          <button onClick={onClose} className="flex-1 rounded-xl border border-white/10 py-2.5 text-sm font-medium hover:bg-white/[0.05]">
             Keep Order
           </button>
           <button
             onClick={() => reason && onConfirm(reason)}
             disabled={!reason}
-            className="flex-1 rounded-full bg-jdred text-white py-2.5 text-sm font-semibold disabled:opacity-40"
+            className="flex-1 rounded-xl bg-jdred text-white py-2.5 text-sm font-semibold disabled:opacity-40 hover:brightness-110"
           >
             Cancel Order
           </button>

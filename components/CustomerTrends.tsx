@@ -5,10 +5,23 @@
 // Profit uses each item's current cost; items with no cost are left out.
 
 import { useMemo, useState } from 'react';
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Line,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { money } from '@/lib/format';
 import type { TrendOrder } from '@/lib/customerTrends';
-import TierChip, { TIER_NAME } from './TierChip';
+import TierChip, { TIER_TITLE } from './TierChip';
+import { Avatar, DeltaPill, Icon, MeterBar, Panel, PanelHeader, Segmented, Sparkline, type IconName } from './admin/ui';
 import {
   DEFAULT_GROUP,
   GROUPS,
@@ -33,21 +46,19 @@ import {
   type Range,
   type TOrder,
   type TierKey,
-  type Totals,
 } from '@/lib/trendsMath';
 
-// Chart colors (validated on the #16181C card surface).
+// Chart colors (validated on the dark card surface).
 const C = {
   revenue: '#C8202F', // brand red, single series
   profit: '#1FAE74', // brand green, single series
   newCust: '#338ced', // blue
   returning: '#e76624', // orange
-  grid: '#2A2D33',
-  axis: '#8A93A0',
+  prev: '#6b7280',
+  grid: 'rgba(255,255,255,0.06)',
+  axis: 'rgba(255,255,255,0.4)',
 };
-const HEAT = ['#1d2230', '#1757ac', '#2370cd', '#338ced', '#6aabf1', '#b6d5f8'];
-
-
+const HEAT = ['#1a1f2b', '#1757ac', '#2370cd', '#338ced', '#6aabf1', '#b6d5f8'];
 const TIER_BAR: Record<TierKey, string> = {
   vip: '#F5C542',
   regular: '#1FAE74',
@@ -68,27 +79,77 @@ const METRICS: { key: Metric; label: string; money: boolean }[] = [
 ];
 type TierFilter = 'all' | 'vip' | 'regular' | 'new';
 const TIER_FILTERS: { key: TierFilter; label: string }[] = [
-  { key: 'all', label: 'All Customers' },
+  { key: 'all', label: 'Everyone' },
   { key: 'vip', label: 'VIP' },
   { key: 'regular', label: 'Regular' },
   { key: 'new', label: 'New' },
 ];
 
-const tooltipStyle = {
-  contentStyle: { background: '#16181C', border: '1px solid #2A2D33', borderRadius: 8, color: '#EDEEF0', fontSize: 12 },
-  labelStyle: { color: '#EDEEF0', fontWeight: 700 },
-  itemStyle: { color: '#EDEEF0' },
-  cursor: { fill: 'rgba(255,255,255,0.05)' },
+const tip = {
+  contentStyle: {
+    background: '#1B1E23',
+    border: '1px solid rgba(255,255,255,0.1)',
+    borderRadius: 12,
+    color: '#EDEEF0',
+    fontSize: 12,
+    boxShadow: '0 12px 32px -8px rgba(0,0,0,.7)',
+    padding: '8px 12px',
+  },
+  labelStyle: { color: 'rgba(255,255,255,0.6)', fontWeight: 600, marginBottom: 4 },
+  itemStyle: { color: '#EDEEF0', padding: 0 },
 };
 
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 const shortMoney = (n: number) => (Math.abs(n) >= 1000 ? `$${(n / 1000).toFixed(1)}K` : `$${Math.round(n)}`);
 function duration(min: number | null) {
   if (min === null) return '—';
-  if (min < 60) return `${Math.round(min)} Min`;
+  if (min < 60) return `${Math.round(min)}m`;
   const h = Math.floor(min / 60);
   const m = Math.round(min % 60);
-  return m ? `${h}H ${m}M` : `${h}H`;
+  return m ? `${h}h ${m}m` : `${h}h`;
+}
+/** % change, or 'new', or null when there's nothing to compare against. */
+function change(now: number, prev: number | undefined, hasPrev: boolean): number | 'new' | null {
+  if (!hasPrev || prev === undefined) return null;
+  if (prev === 0) return now > 0 ? 'new' : null;
+  return Math.round(((now - prev) / Math.abs(prev)) * 100);
+}
+function points(now: number, prev: number | undefined, hasPrev: boolean): number | null {
+  if (!hasPrev || prev === undefined) return null;
+  return Math.round((now - prev) * 100);
+}
+
+type Bucket = { label: string; revenue: number; profit: number; orders: number; customers: number; avg: number; units: number; newRev: number; retRev: number };
+
+function buildSeries(orders: TOrder[], start: string, end: string, group: Group): Bucket[] {
+  const buckets = bucketList(start, end, group);
+  const byKey = new Map(buckets.map((b) => [b.key, { ...b, revenue: 0, profit: 0, orders: 0, units: 0, newRev: 0, retRev: 0, cust: new Set<string>() }]));
+  for (const o of orders) {
+    if (!o.live) continue;
+    const b = byKey.get(bucketKey(o, group));
+    if (!b) continue;
+    b.revenue += o.itemsTotal;
+    b.profit += o.profit;
+    b.orders += 1;
+    b.units += o.items.reduce((s, i) => s + i.qty, 0);
+    if (o.firstForCustomer) b.newRev += o.itemsTotal;
+    else b.retRev += o.itemsTotal;
+    b.cust.add(o.customerKey);
+  }
+  return buckets.map((x) => {
+    const b = byKey.get(x.key)!;
+    return {
+      label: b.label,
+      revenue: round(b.revenue),
+      profit: round(b.profit),
+      orders: b.orders,
+      customers: b.cust.size,
+      avg: b.orders ? round(b.revenue / b.orders) : 0,
+      units: b.units,
+      newRev: round(b.newRev),
+      retRev: round(b.retRev),
+    };
+  });
 }
 
 export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }) {
@@ -106,56 +167,31 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
     if (!GROUPS_FOR[r].includes(group)) setGroup(DEFAULT_GROUP[r]);
   }
 
-  const scoped = useMemo(
-    () => (tierFilter === 'all' ? all : all.filter((o) => o.tier === tierFilter)),
-    [all, tierFilter]
-  );
+  const scoped = useMemo(() => (tierFilter === 'all' ? all : all.filter((o) => o.tier === tierFilter)), [all, tierFilter]);
   const { start, end } = rangeDates(range, earliest);
   const prevWin = range === 'all' ? null : previousDates(start, end);
 
   const inRange = useMemo(() => scoped.filter((o) => o.date >= start && o.date <= end), [scoped, start, end]);
-  const live = useMemo(() => inRange.filter((o) => o.live), [inRange]);
-  const now = useMemo(() => totals(inRange), [inRange]);
-  const prev = useMemo(
-    () => (prevWin ? totals(scoped.filter((o) => o.date >= prevWin.start && o.date <= prevWin.end)) : null),
+  const prevOrders = useMemo(
+    () => (prevWin ? scoped.filter((o) => o.date >= prevWin.start && o.date <= prevWin.end) : []),
     [scoped, prevWin?.start, prevWin?.end] // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const live = useMemo(() => inRange.filter((o) => o.live), [inRange]);
+  const now = useMemo(() => totals(inRange), [inRange]);
+  const prev = useMemo(() => (prevWin ? totals(prevOrders) : null), [prevOrders, prevWin?.start]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Only compare when the earlier window actually had orders (books started 9/8).
+  const hasPrev = !!prev && prev.placed > 0;
 
   // ---- over time ----
-  const series = useMemo(() => {
-    const buckets = bucketList(start, end, group);
-    const byKey = new Map(
-      buckets.map((b) => [
-        b.key,
-        { ...b, revenue: 0, profit: 0, orders: 0, units: 0, newRev: 0, retRev: 0, cust: new Set<string>() },
-      ])
-    );
-    for (const o of live) {
-      const b = byKey.get(bucketKey(o, group));
-      if (!b) continue;
-      b.revenue += o.itemsTotal;
-      b.profit += o.profit;
-      b.orders += 1;
-      b.units += o.items.reduce((s, i) => s + i.qty, 0);
-      if (o.firstForCustomer) b.newRev += o.itemsTotal;
-      else b.retRev += o.itemsTotal;
-      b.cust.add(o.customerKey);
-    }
-    return buckets.map((x) => {
-      const b = byKey.get(x.key)!;
-      return {
-        label: b.label,
-        revenue: round(b.revenue),
-        profit: round(b.profit),
-        orders: b.orders,
-        customers: b.cust.size,
-        avg: b.orders ? round(b.revenue / b.orders) : 0,
-        units: b.units,
-        newRev: round(b.newRev),
-        retRev: round(b.retRev),
-      };
-    });
-  }, [live, start, end, group]);
+  const series = useMemo(() => buildSeries(inRange, start, end, group), [inRange, start, end, group]);
+  const prevSeries = useMemo(
+    () => (prevWin && hasPrev ? buildSeries(prevOrders, prevWin.start, prevWin.end, group) : []),
+    [prevOrders, prevWin?.start, prevWin?.end, hasPrev, group] // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const chartData = useMemo(
+    () => series.map((b, i) => ({ ...b, prev: prevSeries[i] ? prevSeries[i][metric] : undefined })),
+    [series, prevSeries, metric]
+  );
 
   // ---- when they order ----
   const heat = useMemo(() => {
@@ -212,17 +248,18 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
 
   const tiers = useMemo(() => {
     const order: TierKey[] = ['vip', 'regular', 'none', 'new', 'guest'];
-    const rows = order.map((t) => {
-      const os = live.filter((o) => tierKey(o) === t);
-      return {
-        tier: t,
-        customers: new Set(os.map((o) => o.customerKey)).size,
-        orders: os.length,
-        revenue: sum(os, (o) => o.itemsTotal),
-        profit: sum(os, (o) => o.profit),
-      };
-    });
-    return rows.filter((r) => r.orders > 0);
+    return order
+      .map((t) => {
+        const os = live.filter((o) => tierKey(o) === t);
+        return {
+          tier: t,
+          customers: new Set(os.map((o) => o.customerKey)).size,
+          orders: os.length,
+          revenue: sum(os, (o) => o.itemsTotal),
+          profit: sum(os, (o) => o.profit),
+        };
+      })
+      .filter((r) => r.orders > 0);
   }, [live]);
 
   // ---- items ----
@@ -243,11 +280,7 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
       }
     }
     return Array.from(map.values())
-      .map((r) => ({
-        ...r,
-        buyerCount: r.buyers.size,
-        repeatBuyers: Array.from(r.buyers.values()).filter((n) => n >= 2).length,
-      }))
+      .map((r) => ({ ...r, buyerCount: r.buyers.size, repeatBuyers: Array.from(r.buyers.values()).filter((n) => n >= 2).length }))
       .sort((a, b) => b.profit - a.profit || b.revenue - a.revenue);
   }, [live]);
 
@@ -290,7 +323,6 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
     for (const [key, os] of Array.from(byCust)) {
       if (active.has(key)) buckets[Math.min(os.length, 5) - 1] += 1;
       for (let i = 1; i < os.length; i++) gaps.push(daysBetween(os[i - 1].date, os[i].date));
-      // first order at least 30 days ago: did they order again within 30 days?
       if (daysBetween(os[0].date, today) >= 30) {
         eligible += 1;
         if (os[1] && daysBetween(os[0].date, os[1].date) <= 30) cameBack += 1;
@@ -331,7 +363,6 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
     const bestWeekday = [...byWeekday].sort((a, b) => b.revenue - a.revenue)[0];
     const topItem = [...items].sort((a, b) => b.units - a.units)[0];
     const topCustomer = [...customers].sort((a, b) => b.revenue - a.revenue)[0];
-    // longest run of back-to-back days with at least one order
     const days = Array.from(dayMap.keys()).sort();
     let streak = 0;
     let run = 0;
@@ -346,290 +377,405 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
   const prevMargin = prev && prev.costedRevenue ? prev.profit / prev.costedRevenue : null;
   const costCoverage = now.revenue ? now.costedRevenue / now.revenue : 1;
   const metricDef = METRICS.find((m) => m.key === metric)!;
-  const rangeLabel = range === 'today' ? 'Today' : `${md(start)} - ${md(end)}`;
+  const avgNow = now.orders ? now.revenue / now.orders : 0;
+  const avgPrev = prev && prev.orders ? prev.revenue / prev.orders : undefined;
+  const metricTotals: Record<Metric, { value: string; delta: number | 'new' | null }> = {
+    revenue: { value: money(now.revenue), delta: change(now.revenue, prev?.revenue, hasPrev) },
+    profit: { value: money(now.profit), delta: change(now.profit, prev?.profit, hasPrev) },
+    orders: { value: String(now.orders), delta: change(now.orders, prev?.orders, hasPrev) },
+    customers: { value: String(now.customers), delta: change(now.customers, prev?.customers, hasPrev) },
+    avg: { value: money(avgNow), delta: change(avgNow, avgPrev, hasPrev) },
+    units: { value: String(now.units), delta: change(now.units, prev?.units, hasPrev) },
+  };
+  const returningShare = now.revenue ? now.returningRevenue / now.revenue : 0;
+  const metricColor = metric === 'profit' ? C.profit : C.revenue;
+  const maxProfit = Math.max(1, ...customers.map((c) => c.profit));
+  const maxItemRevenue = Math.max(1, ...items.map((i) => i.revenue));
+  const maxCityRevenue = Math.max(1, ...cities.map((c) => c.revenue));
 
   return (
-    <div className="flex flex-col gap-4">
-      {/* Controls */}
-      <div className="card p-3 flex flex-col gap-2.5 md:sticky md:top-0 z-10 bg-[#16181C]/95 backdrop-blur">
-        <div className="flex flex-wrap items-center gap-2">
-          <Seg options={RANGES.map((r) => ({ key: r.key, label: r.label }))} value={range} onChange={(k) => pickRange(k as Range)} />
-          <Seg
+    <div className="flex flex-col gap-5">
+      {/* Toolbar */}
+      <div className="flex flex-col lg:flex-row lg:items-center gap-2.5 md:sticky md:top-[57px] z-20 -mx-1 px-1 py-2 bg-[#0E1013]/85 backdrop-blur-md">
+        <Segmented options={RANGES.map((r) => ({ key: r.key, label: r.label }))} value={range} onChange={pickRange} />
+        <div className="flex flex-wrap gap-2.5">
+          <Segmented
+            size="sm"
             options={GROUPS.map((g) => ({ key: g.key, label: g.label, disabled: !GROUPS_FOR[range].includes(g.key) }))}
             value={group}
-            onChange={(k) => setGroup(k as Group)}
+            onChange={setGroup}
           />
+          <Segmented size="sm" options={TIER_FILTERS} value={tierFilter} onChange={setTierFilter} />
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Seg options={TIER_FILTERS} value={tierFilter} onChange={(k) => setTierFilter(k as TierFilter)} />
-          <span className="text-xs text-slate">
-            {rangeLabel}
-            {prevWin && <> · vs {md(prevWin.start)} - {md(prevWin.end)}</>}
-          </span>
+        <div className="lg:ml-auto inline-flex items-center gap-1.5 text-xs text-white/45">
+          <Icon name="calendar" size={13} />
+          {range === 'today' ? 'Today' : `${md(start)} – ${md(end)}`}
+          {hasPrev && prevWin && <span className="text-white/30">vs {md(prevWin.start)} – {md(prevWin.end)}</span>}
         </div>
       </div>
 
-      {/* KPI tiles */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Kpi label="Revenue" value={money(now.revenue)} now={now.revenue} prev={prev?.revenue} />
-        <Kpi
-          label="Profit"
-          value={money(now.profit)}
-          now={now.profit}
-          prev={prev?.profit}
-          sub={margin !== null ? `${pct(margin)} Margin` : 'No Costs Entered'}
-        />
-        <Kpi label="Orders" value={String(now.orders)} now={now.orders} prev={prev?.orders} sub={`${now.units} Items Sold`} />
-        <Kpi
-          label="Avg Order"
-          value={money(now.orders ? now.revenue / now.orders : 0)}
-          now={now.orders ? now.revenue / now.orders : 0}
-          prev={prev && prev.orders ? prev.revenue / prev.orders : undefined}
-        />
-        <Kpi label="Customers" value={String(now.customers)} now={now.customers} prev={prev?.customers} sub={`${now.newCustomers} New`} />
-        <Kpi
-          label="Returning Revenue"
-          value={now.revenue ? pct(now.returningRevenue / now.revenue) : '—'}
-          now={now.revenue ? now.returningRevenue / now.revenue : 0}
-          prev={prev && prev.revenue ? prev.returningRevenue / prev.revenue : undefined}
-          sub={`${money(now.returningRevenue)} From Repeat Buyers`}
-          points
-        />
-        <Kpi label="Delivery + Fees" value={money(now.fees)} now={now.fees} prev={prev?.fees} sub={`${money(now.discount)} In Discounts Given`} />
-        <Kpi
-          label="Cancel Rate"
-          value={now.placed ? pct(now.cancelled / now.placed) : '—'}
-          now={now.placed ? now.cancelled / now.placed : 0}
-          prev={prev && prev.placed ? prev.cancelled / prev.placed : undefined}
-          sub={`${now.cancelled} Cancelled · ${now.notVerified} Not Verified`}
-          lowerIsBetter
-          points
-        />
-      </div>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Kpi label="Typical Delivery" value={duration(now.deliveryMinutes)} now={now.deliveryMinutes ?? 0} prev={prev?.deliveryMinutes ?? undefined} sub="Order Placed To Delivered" lowerIsBetter />
-        <Kpi label="Rating" value={now.rating !== null ? `${now.rating.toFixed(1)} ★` : '—'} sub={`${now.ratings} Review${now.ratings === 1 ? '' : 's'}`} />
-        <Kpi label="Margin" value={margin !== null ? pct(margin) : '—'} now={margin ?? 0} prev={prevMargin ?? undefined} points sub="Profit / Revenue" />
-        <Kpi
-          label="Per Customer"
-          value={money(now.customers ? now.revenue / now.customers : 0)}
-          sub={`${(now.customers ? now.orders / now.customers : 0).toFixed(1)} Orders Each`}
-        />
-      </div>
-
-      {/* Highlights */}
-      <Card title="Highlights">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-          <Hl label="Best Day" value={highlights.bestDay ? money(highlights.bestDay[1].revenue) : '—'} sub={highlights.bestDay ? `${WEEKDAYS[weekdayFromDate(highlights.bestDay[0])]} ${md(highlights.bestDay[0])} · ${highlights.bestDay[1].orders} Orders` : ''} />
-          <Hl label="Biggest Order" value={highlights.biggest ? money(highlights.biggest.itemsTotal) : '—'} sub={highlights.biggest ? `#${highlights.biggest.number} · ${titleCase(highlights.biggest.customerName)}` : ''} />
-          <Hl label="Peak Hour" value={highlights.peak.n ? `${WEEKDAYS[highlights.peak.d]} ${hourLabel(highlights.peak.h)}` : '—'} sub={highlights.peak.n ? `${highlights.peak.n} Orders` : ''} />
-          <Hl label="Best Day Of Week" value={highlights.bestWeekday?.revenue ? WEEKDAYS_LONG[WEEKDAYS.indexOf(highlights.bestWeekday.label)] : '—'} sub={highlights.bestWeekday?.revenue ? `${money(highlights.bestWeekday.revenue)} · ${highlights.bestWeekday.orders} Orders` : ''} />
-          <Hl label="Hottest Item" value={highlights.topItem?.tag ?? '—'} sub={highlights.topItem ? `${highlights.topItem.units} Sold` : ''} />
-          <Hl label="Top Customer" value={highlights.topCustomer ? titleCase(highlights.topCustomer.name) : '—'} sub={highlights.topCustomer ? `${money(highlights.topCustomer.revenue)} · ${highlights.topCustomer.orders} Orders` : ''} />
-          <Hl label="Order Streak" value={highlights.streak ? `${highlights.streak} Day${highlights.streak === 1 ? '' : 's'}` : '—'} sub="Days In A Row With Orders" />
-          <Hl label="Repeat Within 30 Days" value={loyalty.cameBackRate !== null ? pct(loyalty.cameBackRate) : '—'} sub={loyalty.eligible ? `Of ${loyalty.eligible} Customers (All Time)` : 'Not Enough History'} />
+      {/* Metrics bar + main chart */}
+      <Panel pad={false} className="overflow-hidden">
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 border-b border-white/[0.06]">
+          {METRICS.map((m, i) => {
+            const on = m.key === metric;
+            return (
+              <button
+                key={m.key}
+                onClick={() => setMetric(m.key)}
+                className={`relative text-left px-4 py-4 transition-colors border-white/[0.06] ${metricCellBorders(i)} ${on ? 'bg-white/[0.04]' : 'hover:bg-white/[0.02]'}`}
+              >
+                {on && <span className="absolute inset-x-0 top-0 h-0.5" style={{ background: m.key === 'profit' ? C.profit : C.revenue }} />}
+                <div className={`text-xs font-medium ${on ? 'text-white/80' : 'text-white/45'}`}>{m.label}</div>
+                <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                  <span className="text-xl font-semibold tabular tracking-tight">{metricTotals[m.key].value}</span>
+                  <DeltaPill value={metricTotals[m.key].delta} />
+                </div>
+                <div className="mt-2 opacity-90">
+                  <Sparkline values={series.map((b) => b[m.key])} color={m.key === 'profit' ? C.profit : on ? C.revenue : '#8A93A0'} height={26} />
+                </div>
+              </button>
+            );
+          })}
         </div>
-      </Card>
+        <div className="px-3 pt-5 pb-3 md:px-5">
+          <div className="flex items-center justify-between gap-3 mb-3 px-2">
+            <div className="text-sm font-semibold">
+              {metricDef.label} <span className="text-white/40 font-normal">· {GROUPS.find((g) => g.key === group)!.label}</span>
+            </div>
+            <div className="flex items-center gap-4 text-xs text-white/50">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3 h-0.5 rounded-full" style={{ background: metricColor }} /> This Period
+              </span>
+              {prevSeries.length > 0 && (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3 border-t border-dashed" style={{ borderColor: C.prev }} /> Previous
+                </span>
+              )}
+            </div>
+          </div>
+          <ResponsiveContainer width="100%" height={280}>
+            <AreaChart data={chartData} margin={{ top: 8, right: 8, left: -4, bottom: 0 }}>
+              <defs>
+                <linearGradient id="trendFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={metricColor} stopOpacity={0.35} />
+                  <stop offset="100%" stopColor={metricColor} stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid vertical={false} stroke={C.grid} />
+              <XAxis dataKey="label" tick={{ fontSize: 11, fill: C.axis }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={24} />
+              <YAxis
+                tick={{ fontSize: 11, fill: C.axis }}
+                axisLine={false}
+                tickLine={false}
+                width={48}
+                allowDecimals={false}
+                tickFormatter={(v) => (metricDef.money ? shortMoney(v) : String(v))}
+              />
+              <Tooltip
+                {...tip}
+                cursor={{ stroke: 'rgba(255,255,255,0.25)', strokeWidth: 1 }}
+                formatter={(v: number, name: string) => [metricDef.money ? money(v) : v, name === 'prev' ? 'Previous' : metricDef.label]}
+              />
+              {prevSeries.length > 0 && <Line type="monotone" dataKey="prev" stroke={C.prev} strokeWidth={1.5} strokeDasharray="4 4" dot={false} activeDot={false} />}
+              <Area
+                type="monotone"
+                dataKey={metric}
+                stroke={metricColor}
+                strokeWidth={2.2}
+                fill="url(#trendFill)"
+                dot={false}
+                activeDot={{ r: 4, stroke: '#121417', strokeWidth: 2, fill: metricColor }}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      </Panel>
 
-      {/* Over time */}
-      <Card
-        title={`${metricDef.label} ${GROUPS.find((g) => g.key === group)!.label}`}
-        right={<Seg small options={METRICS} value={metric} onChange={(k) => setMetric(k as Metric)} />}
-      >
-        <ResponsiveContainer width="100%" height={260}>
-          <BarChart data={series} margin={{ top: 8, right: 4, left: -8, bottom: 0 }}>
-            <CartesianGrid vertical={false} stroke={C.grid} />
-            <XAxis dataKey="label" tick={{ fontSize: 11, fill: C.axis }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={18} />
-            <YAxis tick={{ fontSize: 11, fill: C.axis }} axisLine={false} tickLine={false} allowDecimals={false} tickFormatter={(v) => (metricDef.money ? shortMoney(v) : String(v))} />
-            <Tooltip {...tooltipStyle} formatter={(v: number) => [metricDef.money ? money(v) : v, metricDef.label]} />
-            <Bar dataKey={metric} fill={metric === 'profit' ? C.profit : C.revenue} radius={[4, 4, 0, 0]} maxBarSize={36} />
-          </BarChart>
-        </ResponsiveContainer>
-      </Card>
+      {/* At a glance */}
+      <Panel pad={false}>
+        <div className="grid grid-cols-2 lg:grid-cols-4">
+          <Glance i={0} icon="repeat" label="Returning Revenue" value={now.revenue ? pct(returningShare) : '—'} sub={`${money(now.returningRevenue)} From Repeat Buyers`} delta={points(returningShare, prev && prev.revenue ? prev.returningRevenue / prev.revenue : undefined, hasPrev)} pts />
+          <Glance i={1} icon="dollar" label="Margin" value={margin !== null ? pct(margin) : '—'} sub={margin !== null ? `${money(now.profit)} Profit` : 'Add Costs On Inventory'} delta={margin !== null ? points(margin, prevMargin ?? undefined, hasPrev && prevMargin !== null) : null} pts />
+          <Glance i={2} icon="users" label="Per Customer" value={money(now.customers ? now.revenue / now.customers : 0)} sub={`${(now.customers ? now.orders / now.customers : 0).toFixed(1)} Orders Each · ${now.newCustomers} New`} />
+          <Glance i={3} icon="truck" label="Delivery + Fees" value={money(now.fees)} sub={`${money(now.discount)} In Discounts Given`} delta={change(now.fees, prev?.fees, hasPrev)} />
+          <Glance i={4} icon="clock" label="Typical Delivery" value={duration(now.deliveryMinutes)} sub="Placed To Delivered" delta={now.deliveryMinutes !== null && prev?.deliveryMinutes != null ? change(now.deliveryMinutes, prev.deliveryMinutes, hasPrev) : null} lowerIsBetter />
+          <Glance i={5} icon="xCircle" label="Cancel Rate" value={now.placed ? pct(now.cancelled / now.placed) : '—'} sub={`${now.cancelled} Cancelled · ${now.notVerified} Not Verified`} delta={points(now.placed ? now.cancelled / now.placed : 0, prev && prev.placed ? prev.cancelled / prev.placed : undefined, hasPrev)} pts lowerIsBetter />
+          <Glance i={6} icon="star" label="Rating" value={now.rating !== null ? `${now.rating.toFixed(1)} ★` : '—'} sub={`${now.ratings} Review${now.ratings === 1 ? '' : 's'}`} />
+          <Glance i={7} icon="receipt" label="Items Per Order" value={now.orders ? (now.units / now.orders).toFixed(1) : '—'} sub={`${now.units} Items Sold`} />
+        </div>
+      </Panel>
+
+      {/* Insights */}
+      <div>
+        <div className="text-sm font-semibold mb-2.5 px-1">Highlights</div>
+        <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1 snap-x">
+          <Insight icon="trophy" tone="gold" label="Best Day" value={highlights.bestDay ? money(highlights.bestDay[1].revenue) : '—'} sub={highlights.bestDay ? `${WEEKDAYS[weekdayFromDate(highlights.bestDay[0])]} ${md(highlights.bestDay[0])} · ${highlights.bestDay[1].orders} Orders` : 'No Orders Yet'} />
+          <Insight icon="receipt" tone="green" label="Biggest Order" value={highlights.biggest ? money(highlights.biggest.itemsTotal) : '—'} sub={highlights.biggest ? `#${highlights.biggest.number} · ${titleCase(highlights.biggest.customerName)}` : ''} />
+          <Insight icon="clock" tone="blue" label="Peak Hour" value={highlights.peak.n ? `${WEEKDAYS[highlights.peak.d]} ${hourLabel(highlights.peak.h)}` : '—'} sub={highlights.peak.n ? `${highlights.peak.n} Orders` : ''} />
+          <Insight icon="calendar" tone="violet" label="Best Day Of Week" value={highlights.bestWeekday?.revenue ? WEEKDAYS_LONG[WEEKDAYS.indexOf(highlights.bestWeekday.label)] : '—'} sub={highlights.bestWeekday?.revenue ? `${money(highlights.bestWeekday.revenue)} · ${highlights.bestWeekday.orders} Orders` : ''} />
+          <Insight icon="flame" tone="orange" label="Hottest Item" value={highlights.topItem?.tag ?? '—'} sub={highlights.topItem ? `${highlights.topItem.units} Sold` : ''} />
+          <Insight icon="crown" tone="gold" label="Top Customer" value={highlights.topCustomer ? titleCase(highlights.topCustomer.name) : '—'} sub={highlights.topCustomer ? `${money(highlights.topCustomer.revenue)} · ${highlights.topCustomer.orders} Orders` : ''} />
+          <Insight icon="zap" tone="red" label="Order Streak" value={highlights.streak ? `${highlights.streak} Day${highlights.streak === 1 ? '' : 's'}` : '—'} sub="Days In A Row With Orders" />
+          <Insight icon="repeat" tone="green" label="Back Within 30 Days" value={loyalty.cameBackRate !== null ? pct(loyalty.cameBackRate) : '—'} sub={loyalty.eligible ? `Of ${loyalty.eligible} Customers (All Time)` : 'Not Enough History'} />
+        </div>
+      </div>
 
       {/* New vs returning */}
-      <Card title="New vs Returning Revenue">
-        <ResponsiveContainer width="100%" height={220}>
-          <BarChart data={series} margin={{ top: 8, right: 4, left: -8, bottom: 0 }}>
+      <Panel>
+        <PanelHeader
+          title="New vs Returning"
+          sub="Revenue from first orders vs repeat customers"
+          icon="users"
+          right={
+            <div className="flex items-center gap-4 text-xs">
+              <Legend color={C.newCust} label="First Order" value={money(now.revenue - now.returningRevenue)} />
+              <Legend color={C.returning} label="Returning" value={money(now.returningRevenue)} />
+            </div>
+          }
+        />
+        <div className="flex h-2 rounded-full overflow-hidden gap-0.5 mb-4" aria-hidden="true">
+          <div style={{ width: `${(1 - returningShare) * 100}%`, background: C.newCust }} />
+          <div style={{ width: `${returningShare * 100}%`, background: C.returning }} />
+        </div>
+        <ResponsiveContainer width="100%" height={200}>
+          <BarChart data={series} margin={{ top: 4, right: 4, left: -4, bottom: 0 }}>
             <CartesianGrid vertical={false} stroke={C.grid} />
-            <XAxis dataKey="label" tick={{ fontSize: 11, fill: C.axis }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={18} />
-            <YAxis tick={{ fontSize: 11, fill: C.axis }} axisLine={false} tickLine={false} tickFormatter={shortMoney} />
-            <Tooltip {...tooltipStyle} formatter={(v: number, name: string) => [money(v), name]} />
-            <Legend wrapperStyle={{ fontSize: 12, color: C.axis }} iconType="circle" iconSize={8} />
-            <Bar dataKey="newRev" name="First Order" stackId="a" fill={C.newCust} stroke="#16181C" strokeWidth={1} maxBarSize={36} />
-            <Bar dataKey="retRev" name="Returning" stackId="a" fill={C.returning} stroke="#16181C" strokeWidth={1} radius={[4, 4, 0, 0]} maxBarSize={36} />
+            <XAxis dataKey="label" tick={{ fontSize: 11, fill: C.axis }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={24} />
+            <YAxis tick={{ fontSize: 11, fill: C.axis }} axisLine={false} tickLine={false} width={48} tickFormatter={shortMoney} />
+            <Tooltip {...tip} cursor={{ fill: 'rgba(255,255,255,0.04)' }} formatter={(v: number, name: string) => [money(v), name]} />
+            <Bar dataKey="newRev" name="First Order" stackId="a" fill={C.newCust} stroke="#121417" strokeWidth={1} maxBarSize={28} />
+            <Bar dataKey="retRev" name="Returning" stackId="a" fill={C.returning} stroke="#121417" strokeWidth={1} radius={[4, 4, 0, 0]} maxBarSize={28} />
           </BarChart>
         </ResponsiveContainer>
-      </Card>
+      </Panel>
 
-      {/* Heatmap */}
-      <Card
-        title="When They Order"
-        right={
-          <Seg
-            small
-            options={[
-              { key: 'orders', label: 'Orders' },
-              { key: 'revenue', label: 'Revenue' },
-            ]}
-            value={heatMetric}
-            onChange={(k) => setHeatMetric(k as 'orders' | 'revenue')}
-          />
-        }
-      >
+      {/* When */}
+      <Panel>
+        <PanelHeader
+          title="When They Order"
+          sub={highlights.peak.n ? `Busiest: ${WEEKDAYS_LONG[highlights.peak.d]}s around ${hourLabel(highlights.peak.h)}` : 'Day and hour, Pacific time'}
+          icon="clock"
+          right={
+            <Segmented
+              size="sm"
+              options={[
+                { key: 'orders', label: 'Orders' },
+                { key: 'revenue', label: 'Revenue' },
+              ]}
+              value={heatMetric}
+              onChange={setHeatMetric}
+            />
+          }
+        />
         <Heatmap grid={heat} metric={heatMetric} />
-      </Card>
+        <div className="grid md:grid-cols-2 gap-6 mt-6 pt-5 border-t border-white/[0.06]">
+          <div>
+            <div className="text-xs font-medium text-white/50 mb-2">By Hour</div>
+            <PeakBars data={byHour} />
+          </div>
+          <div>
+            <div className="text-xs font-medium text-white/50 mb-2">By Day Of Week</div>
+            <PeakBars data={byWeekday} />
+          </div>
+        </div>
+      </Panel>
 
-      <div className="grid md:grid-cols-2 gap-4">
-        <Card title="By Hour">
-          <SmallBars data={byHour} />
-        </Card>
-        <Card title="By Day Of Week">
-          <SmallBars data={byWeekday} />
-        </Card>
+      <div className="grid lg:grid-cols-[1.35fr_1fr] gap-5">
+        {/* Leaderboard */}
+        <Panel>
+          <PanelHeader title="Most Profitable Customers" sub="Profit after item cost, this period" icon="trophy" />
+          {customers.length === 0 ? (
+            <Empty />
+          ) : (
+            <ol className="flex flex-col">
+              {customers.slice(0, 10).map((c, i) => (
+                <li key={c.key} className="flex items-center gap-3 py-2.5 border-b border-white/[0.05] last:border-b-0">
+                  <span className={`w-5 text-center text-xs font-bold tabular ${i < 3 ? 'text-[#F5C542]' : 'text-white/30'}`}>{i + 1}</span>
+                  <Avatar name={titleCase(c.name)} size={34} tone={c.tier === 'vip' ? 'gold' : c.tier === 'regular' ? 'green' : 'gray'} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-sm font-semibold truncate">{titleCase(c.name)}</span>
+                      {c.tier !== 'none' && <TierChip tier={c.tier} />}
+                    </div>
+                    <div className="text-[11px] text-white/45 tabular mt-0.5 truncate">
+                      {c.orders} Order{c.orders === 1 ? '' : 's'} · {money(c.revenue)} Spent · {c.costed ? `${pct(c.profit / c.costed)} Margin` : 'No Cost'}
+                      {c.ratings ? ` · ${(c.ratingSum / c.ratings).toFixed(1)}★` : ''}
+                    </div>
+                    <div className="mt-1.5 max-w-[220px]">
+                      <MeterBar pct={c.profit / maxProfit} color="bg-[#1FAE74]" />
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-sm font-semibold tabular text-[#3ddc97]">{money(c.profit)}</div>
+                    <div className="text-[11px] text-white/40 tabular">{money(c.fees)} Fees</div>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Panel>
+
+        <div className="flex flex-col gap-5">
+          {/* Tiers */}
+          <Panel>
+            <PanelHeader title="Revenue By Tier" icon="crown" />
+            {tiers.length === 0 ? (
+              <Empty />
+            ) : (
+              <>
+                <div className="flex h-2.5 rounded-full overflow-hidden gap-0.5 mb-4" aria-hidden="true">
+                  {tiers.map((t) => (
+                    <div key={t.tier} style={{ width: `${(t.revenue / (now.revenue || 1)) * 100}%`, minWidth: 3, background: TIER_BAR[t.tier] }} />
+                  ))}
+                </div>
+                <div className="flex flex-col gap-2.5">
+                  {tiers.map((t) => (
+                    <div key={t.tier} className="flex items-center gap-3 text-sm">
+                      <span className="w-2 h-2 rounded-full" style={{ background: TIER_BAR[t.tier] }} />
+                      <span className="flex-1 min-w-0 truncate">
+                        {TIER_TITLE[t.tier]}
+                        <span className="text-white/40 text-xs">
+                          {' '}
+                          · {t.customers} Customer{t.customers === 1 ? '' : 's'}
+                        </span>
+                      </span>
+                      <span className="tabular text-white/60 text-xs">{pct(t.revenue / (now.revenue || 1))}</span>
+                      <span className="tabular font-semibold w-20 text-right">{money(t.revenue)}</span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </Panel>
+
+          {/* Speed */}
+          <Panel>
+            <PanelHeader title="Delivery Speed" sub="Typical order this period" icon="zap" right={<span className="text-xl font-semibold tabular">{duration(speed.total)}</span>} />
+            <SpeedLine accept={speed.accept} leave={speed.leave} drive={speed.drive} />
+          </Panel>
+          <Panel>
+            <PanelHeader
+              title="Loyalty"
+              sub="Lifetime orders of customers active this period"
+              icon="repeat"
+              right={
+                <div className="text-right">
+                  <div className="text-lg font-semibold tabular leading-none">{loyalty.gapDays !== null ? `${Math.round(loyalty.gapDays)}d` : '—'}</div>
+                  <div className="text-[11px] text-white/40 mt-1">Between Orders</div>
+                </div>
+              }
+            />
+            <ResponsiveContainer width="100%" height={130}>
+              <BarChart data={loyalty.dist} margin={{ top: 4, right: 4, left: -24, bottom: 0 }}>
+                <CartesianGrid vertical={false} stroke={C.grid} />
+                <XAxis dataKey="label" tick={{ fontSize: 10, fill: C.axis }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 10, fill: C.axis }} axisLine={false} tickLine={false} allowDecimals={false} />
+                <Tooltip {...tip} cursor={{ fill: 'rgba(255,255,255,0.04)' }} formatter={(v: number) => [v, 'Customers']} />
+                <Bar dataKey="customers" fill={C.revenue} radius={[4, 4, 0, 0]} maxBarSize={36} />
+              </BarChart>
+            </ResponsiveContainer>
+          </Panel>
+        </div>
       </div>
 
-      {/* Tiers */}
-      <Card title="Revenue By Tier">
-        {tiers.length === 0 ? (
-          <Empty />
-        ) : (
-          <>
-            <div className="flex h-3 rounded-full overflow-hidden gap-[2px] mb-3" aria-hidden="true">
-              {tiers.map((t) => (
-                <div
-                  key={t.tier}
-                  title={`${TIER_NAME[t.tier]}: ${pct(t.revenue / (now.revenue || 1))}`}
-                  style={{ width: `${(t.revenue / (now.revenue || 1)) * 100}%`, minWidth: 4, background: TIER_BAR[t.tier] }}
-                />
-              ))}
-            </div>
-            <Table
-              head={['Tier', 'Customers', 'Orders', 'Revenue', 'Share', 'Profit', 'Per Customer']}
-              rows={tiers.map((t) => [
-                <TierChip key="t" tier={t.tier} />,
-                t.customers,
-                t.orders,
-                money(t.revenue),
-                pct(t.revenue / (now.revenue || 1)),
-                money(t.profit),
-                money(t.customers ? t.revenue / t.customers : 0),
-              ])}
-            />
-          </>
-        )}
-      </Card>
-
-      {/* Customers by profit */}
-      <Card title="Most Profitable Customers">
-        {customers.length === 0 ? (
-          <Empty />
-        ) : (
-          <Table
-            head={['#', 'Customer', 'Orders', 'Revenue', 'Profit', 'Margin', 'Fees Paid', 'Avg Order', 'Rating']}
-            rows={customers.slice(0, 20).map((c, i) => [
-              i + 1,
-              <span key="n" className="flex items-center gap-2 min-w-0">
-                <span className="truncate font-semibold">{titleCase(c.name)}</span>
-                {c.tier !== 'none' && <TierChip tier={c.tier} />}
-              </span>,
-              c.orders,
-              money(c.revenue),
-              <span key="p" className="text-jdgreen font-semibold">{money(c.profit)}</span>,
-              c.costed ? pct(c.profit / c.costed) : '—',
-              money(c.fees),
-              money(c.revenue / c.orders),
-              c.ratings ? `${(c.ratingSum / c.ratings).toFixed(1)} ★` : '—',
-            ])}
-          />
-        )}
-      </Card>
-
       {/* Items */}
-      <Card title="Items">
+      <Panel>
+        <PanelHeader title="Items" sub="Sorted by profit" icon="tag" />
         {items.length === 0 ? (
           <Empty />
         ) : (
-          <Table
-            head={['Item', 'Sold', 'Revenue', 'Profit', 'Margin', 'Buyers', 'Rebuy Rate']}
-            rows={items.map((r) => [
-              <span key="t" className="font-semibold">{r.tag}</span>,
-              r.units,
-              money(r.revenue),
-              r.hasCost ? <span key="p" className="text-jdgreen">{money(r.profit)}</span> : <span key="p" className="text-slate">No Cost</span>,
-              r.costed ? pct(r.profit / r.costed) : '—',
-              r.buyerCount,
-              r.buyerCount ? pct(r.repeatBuyers / r.buyerCount) : '—',
-            ])}
-          />
+          <div className="flex flex-col">
+            <div className="hidden md:grid grid-cols-[1.6fr_4rem_1.3fr_6rem_4.5rem_5rem] gap-4 text-[11px] font-medium text-white/40 pb-2 border-b border-white/[0.06]">
+              <span>Item</span>
+              <span className="text-right">Sold</span>
+              <span>Revenue</span>
+              <span className="text-right">Profit</span>
+              <span className="text-right">Margin</span>
+              <span className="text-right">Rebuy Rate</span>
+            </div>
+            {items.map((r) => (
+              <div
+                key={r.tag}
+                className="grid grid-cols-[1fr_auto] md:grid-cols-[1.6fr_4rem_1.3fr_6rem_4.5rem_5rem] gap-x-4 gap-y-1.5 items-center py-3 border-b border-white/[0.05] last:border-b-0 text-sm"
+              >
+                <span className="font-medium truncate">{r.tag}</span>
+                <span className="text-right tabular text-white/70">
+                  <span className="md:hidden text-white/40 text-xs">Sold </span>
+                  {r.units}
+                </span>
+                <span className="col-span-2 md:col-span-1 flex items-center gap-2.5">
+                  <span className="flex-1">
+                    <MeterBar pct={r.revenue / maxItemRevenue} />
+                  </span>
+                  <span className="tabular text-xs text-white/60 w-16 text-right">{money(r.revenue)}</span>
+                </span>
+                <span className={`md:text-right tabular ${r.hasCost ? 'text-[#3ddc97] font-semibold' : 'text-white/35'}`}>{r.hasCost ? money(r.profit) : 'No Cost'}</span>
+                <span className="text-right">
+                  {r.costed ? <span className="inline-block rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[11px] tabular">{pct(r.profit / r.costed)}</span> : <span className="text-white/30">—</span>}
+                </span>
+                <span className="hidden md:block text-right tabular text-white/70">{r.buyerCount ? pct(r.repeatBuyers / r.buyerCount) : '—'}</span>
+              </div>
+            ))}
+          </div>
         )}
-      </Card>
+      </Panel>
 
-      <div className="grid md:grid-cols-2 gap-4">
-        <Card title="Cities">
+      <div className="grid md:grid-cols-2 gap-5">
+        <Panel>
+          <PanelHeader title="Cities" icon="pin" />
           {cities.length === 0 ? (
             <Empty />
           ) : (
-            <Table
-              head={['City', 'Orders', 'Customers', 'Revenue', 'Profit', 'Delivery Fees']}
-              rows={cities.map((c) => [c.city, c.orders, c.cust.size, money(c.revenue), money(c.profit), money(c.fees)])}
-            />
-          )}
-        </Card>
-        <Card title="How They Pay">
-          {payments.length === 0 ? (
-            <Empty />
-          ) : (
-            <div className="flex flex-col gap-2.5">
-              {payments.map((p) => (
-                <div key={p.method} className="flex items-center gap-3 text-sm">
-                  <span className="w-20 shrink-0">{p.method}</span>
-                  <div className="flex-1 h-2 rounded-full bg-paper overflow-hidden">
-                    <div className="h-full rounded-full bg-jdgreen" style={{ width: `${(p.orders / (now.orders || 1)) * 100}%` }} />
+            <div className="flex flex-col gap-3.5">
+              {cities.map((c) => (
+                <div key={c.city}>
+                  <div className="flex items-baseline justify-between gap-3 text-sm mb-1.5">
+                    <span className="font-medium">{c.city}</span>
+                    <span className="tabular font-semibold">{money(c.revenue)}</span>
                   </div>
-                  <span className="tabular text-slate w-32 text-right shrink-0">
-                    {p.orders} · {pct(p.orders / (now.orders || 1))} · {shortMoney(p.revenue)}
-                  </span>
+                  <MeterBar pct={c.revenue / maxCityRevenue} color="bg-[#338ced]" />
+                  <div className="flex justify-between text-[11px] text-white/40 tabular mt-1">
+                    <span>
+                      {c.orders} Orders · {c.cust.size} Customers
+                    </span>
+                    <span>
+                      {money(c.profit)} Profit · {money(c.fees)} Delivery
+                    </span>
+                  </div>
                 </div>
               ))}
             </div>
           )}
-        </Card>
+        </Panel>
+        <div className="flex flex-col gap-5">
+          <Panel>
+            <PanelHeader title="How They Pay" icon="card" />
+            {payments.length === 0 ? (
+              <Empty />
+            ) : (
+              <div className="flex flex-col gap-3">
+                {payments.map((p) => (
+                  <div key={p.method} className="flex items-center gap-3 text-sm">
+                    <span className="w-20 shrink-0 font-medium">{p.method}</span>
+                    <span className="flex-1">
+                      <MeterBar pct={p.orders / (now.orders || 1)} color="bg-[#1FAE74]" />
+                    </span>
+                    <span className="tabular text-white/55 text-xs w-24 text-right shrink-0">
+                      {pct(p.orders / (now.orders || 1))} · {shortMoney(p.revenue)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Panel>
+        </div>
       </div>
 
-      <div className="grid md:grid-cols-2 gap-4">
-        <Card title="Loyalty">
-          <div className="grid grid-cols-2 gap-2 mb-3">
-            <Hl label="Typical Time Between Orders" value={loyalty.gapDays !== null ? `${Math.round(loyalty.gapDays)} Days` : '—'} sub="Repeat Customers, All Time" />
-            <Hl label="Repeat Within 30 Days" value={loyalty.cameBackRate !== null ? pct(loyalty.cameBackRate) : '—'} sub="After Their First Order" />
-          </div>
-          <div className="text-[10px] tracking-widest text-slate uppercase mb-1">Lifetime Orders (Customers Active In Range)</div>
-          <ResponsiveContainer width="100%" height={160}>
-            <BarChart data={loyalty.dist} margin={{ top: 8, right: 4, left: -20, bottom: 0 }}>
-              <CartesianGrid vertical={false} stroke={C.grid} />
-              <XAxis dataKey="label" tick={{ fontSize: 11, fill: C.axis }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 11, fill: C.axis }} axisLine={false} tickLine={false} allowDecimals={false} />
-              <Tooltip {...tooltipStyle} formatter={(v: number) => [v, 'Customers']} />
-              <Bar dataKey="customers" fill={C.revenue} radius={[4, 4, 0, 0]} maxBarSize={40} />
-            </BarChart>
-          </ResponsiveContainer>
-        </Card>
-        <Card title="Delivery Speed (Typical)">
-          <div className="grid grid-cols-2 gap-2">
-            <Hl label="Placed To Accepted" value={duration(speed.accept)} />
-            <Hl label="Accepted To On The Way" value={duration(speed.leave)} />
-            <Hl label="On The Way To Delivered" value={duration(speed.drive)} />
-            <Hl label="Placed To Delivered" value={duration(speed.total)} />
-          </div>
-          <p className="text-[11px] text-slate mt-3">Middle value of orders in range, so one slow night doesn&apos;t skew it.</p>
-        </Card>
-      </div>
-
-      <p className="text-[11px] text-slate">
-        Counts every order except cancelled (cancel rate counts all placed). Profit = what customers paid for items minus each item&apos;s current
-        cost; items with no cost entered are left out
-        {costCoverage < 0.999 ? ` (${pct(costCoverage)} of revenue in range has a cost)` : ''}. Delivery + payment fees are shown on their own,
-        not in revenue. Tiers are each customer&apos;s current tier. Times are Pacific.
+      <p className="text-[11px] text-white/35 px-1 leading-relaxed">
+        Counts every order except cancelled (cancel rate counts all placed). Profit = what customers paid for items minus each item&apos;s current cost; items
+        with no cost entered are left out{costCoverage < 0.999 ? ` (${pct(costCoverage)} of revenue in range has a cost)` : ''}. Delivery + payment fees are shown on
+        their own, not in revenue. Tiers are each customer&apos;s current tier. Times are Pacific.
       </p>
     </div>
   );
@@ -641,6 +787,21 @@ function round(n: number) {
   return Math.round(n * 100) / 100;
 }
 
+/** Divider lines for the 6 metric cells at 2 / 3 / 6 columns. */
+function metricCellBorders(i: number) {
+  const cls: string[] = [];
+  // 2 columns (mobile)
+  if (i % 2 === 1) cls.push('border-l');
+  if (i >= 2) cls.push('border-t');
+  // 3 columns (md)
+  cls.push(i % 3 === 0 ? 'md:border-l-0' : 'md:border-l');
+  cls.push(i >= 3 ? 'md:border-t' : 'md:border-t-0');
+  // 6 columns (xl)
+  cls.push(i === 0 ? 'xl:border-l-0' : 'xl:border-l');
+  cls.push('xl:border-t-0');
+  return cls.join(' ');
+}
+
 function weekdayFromDate(date: string) {
   const [y, m, d] = date.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
@@ -650,163 +811,138 @@ function titleCase(name: string) {
   return name.trim().replace(/\s+/g, ' ').replace(/(^|[\s'-])(\p{L})/gu, (_, p, c) => p + c.toUpperCase()) || 'No Name';
 }
 
+function Empty() {
+  return <div className="text-sm text-white/40 py-8 text-center">No Orders In This Range</div>;
+}
 
-function Seg({
-  options,
-  value,
-  onChange,
-  small,
-}: {
-  options: { key: string; label: string; disabled?: boolean }[];
-  value: string;
-  onChange: (k: string) => void;
-  small?: boolean;
-}) {
+function Legend({ color, label, value }: { color: string; label: string; value: string }) {
   return (
-    <div className={`flex gap-1 bg-paper rounded-full p-1 overflow-x-auto max-w-full ${small ? 'text-[11px]' : 'text-xs'}`}>
-      {options.map((o) => (
-        <button
-          key={o.key}
-          disabled={o.disabled}
-          onClick={() => onChange(o.key)}
-          className={`px-3 py-1.5 rounded-full whitespace-nowrap transition-colors ${
-            value === o.key ? 'bg-jdred text-white' : o.disabled ? 'text-slate/40 cursor-not-allowed' : 'text-slate hover:text-white'
-          }`}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
+    <span className="inline-flex items-center gap-1.5">
+      <span className="w-2 h-2 rounded-full" style={{ background: color }} />
+      <span className="text-white/55">{label}</span>
+      <span className="font-semibold tabular">{value}</span>
+    </span>
   );
 }
 
-function Card({ title, right, children }: { title: string; right?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <section className="card p-4 min-w-0">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <h2 className="text-[11px] tracking-widest text-slate uppercase">{title}</h2>
-        {right}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function Kpi({
+function Glance({
+  i,
+  icon,
   label,
   value,
   sub,
-  now,
-  prev,
+  delta,
+  pts,
   lowerIsBetter,
-  points,
 }: {
+  i: number;
+  icon: IconName;
   label: string;
   value: string;
   sub?: string;
-  now?: number;
-  prev?: number;
+  delta?: number | 'new' | null;
+  pts?: boolean;
   lowerIsBetter?: boolean;
-  /** Compare as percentage-point change (for rates) instead of % change. */
-  points?: boolean;
 }) {
-  let delta: React.ReactNode = null;
-  if (now !== undefined && prev !== undefined) {
-    const diff = now - prev;
-    const shown = points ? Math.round(diff * 100) : prev ? Math.round((diff / Math.abs(prev)) * 100) : null;
-    if (shown !== null && Number.isFinite(shown)) {
-      const good = lowerIsBetter ? diff < 0 : diff > 0;
-      delta =
-        shown === 0 ? (
-          <span className="text-slate">Same As Before</span>
-        ) : (
-          <span className={good ? 'text-jdgreen' : 'text-jdred'}>
-            {diff > 0 ? '▲' : '▼'} {Math.abs(shown)}
-            {points ? ' pts' : '%'}
-          </span>
-        );
-    } else if (prev === 0 && now > 0) {
-      delta = <span className="text-jdgreen">▲ New</span>;
-    }
-  }
+  const good = typeof delta === 'number' ? (lowerIsBetter ? delta < 0 : delta > 0) : undefined;
+  // dividers for 2 columns (mobile) and 4 columns (lg)
+  const borders = [
+    i % 2 === 1 ? 'border-l' : '',
+    i >= 2 ? 'border-t' : '',
+    i % 4 === 0 ? 'lg:border-l-0' : 'lg:border-l',
+    i >= 4 ? 'lg:border-t' : 'lg:border-t-0',
+  ].join(' ');
   return (
-    <div className="card p-4">
-      <div className="text-[11px] tracking-widest text-slate uppercase">{label}</div>
-      <div className="text-2xl font-bold tabular mt-1 truncate">{value}</div>
-      <div className="text-xs mt-1 flex flex-wrap gap-x-2">
-        {delta}
-        {sub && <span className="text-slate">{sub}</span>}
+    <div className={`p-4 md:p-5 border-white/[0.06] ${borders}`}>
+      <div className="flex items-center gap-1.5 text-xs text-white/45">
+        <Icon name={icon} size={13} />
+        {label}
       </div>
+      <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+        <span className="text-lg font-semibold tabular tracking-tight">{value}</span>
+        {delta !== undefined && <DeltaPill value={delta ?? null} good={good} suffix={pts ? ' pts' : '%'} />}
+      </div>
+      {sub && <div className="text-[11px] text-white/40 mt-1 leading-snug">{sub}</div>}
     </div>
   );
 }
 
-function Hl({ label, value, sub }: { label: string; value: string; sub?: string }) {
+const TONES = {
+  gold: 'bg-[#F5C542]/15 text-[#F5C542]',
+  green: 'bg-[#1FAE74]/15 text-[#3ddc97]',
+  blue: 'bg-[#338ced]/15 text-[#6aabf1]',
+  violet: 'bg-[#9887ef]/15 text-[#b4a8f5]',
+  orange: 'bg-[#e76624]/15 text-[#f08a55]',
+  red: 'bg-jdred/15 text-[#ff6b6b]',
+};
+
+function Insight({ icon, tone, label, value, sub }: { icon: IconName; tone: keyof typeof TONES; label: string; value: string; sub?: string }) {
   return (
-    <div className="bg-paper rounded-lg px-3 py-2.5 min-w-0">
-      <div className="text-[10px] tracking-widest text-slate uppercase">{label}</div>
-      <div className="font-bold truncate">{value}</div>
-      {sub && <div className="text-xs text-slate truncate">{sub}</div>}
+    <div className="panel p-4 min-w-[190px] w-[190px] shrink-0 snap-start">
+      <span className={`w-8 h-8 rounded-lg flex items-center justify-center ${TONES[tone]}`}>
+        <Icon name={icon} size={16} />
+      </span>
+      <div className="text-[11px] font-medium text-white/45 mt-3">{label}</div>
+      <div className="text-[15px] font-semibold truncate mt-0.5">{value}</div>
+      {sub && <div className="text-[11px] text-white/40 truncate mt-0.5">{sub}</div>}
     </div>
   );
 }
 
-function Empty() {
-  return <div className="text-sm text-slate py-4 text-center">No Orders In This Range</div>;
-}
-
-function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
+/** Bars with the busiest one lit up and the rest muted. */
+function PeakBars({ data }: { data: { label: string; orders: number; revenue: number; avg: number }[] }) {
+  const max = Math.max(...data.map((d) => d.orders));
   return (
-    <div className="overflow-x-auto -mx-4 px-4">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="text-[10px] tracking-widest text-slate uppercase">
-            {head.map((h, i) => (
-              <th key={h} className={`py-1.5 pr-3 font-normal whitespace-nowrap ${i === 0 || (i === 1 && head[0] === '#') ? 'text-left' : 'text-right'}`}>
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-line">
-          {rows.map((r, i) => (
-            <tr key={i}>
-              {r.map((cell, j) => (
-                <td
-                  key={j}
-                  className={`py-2 pr-3 tabular whitespace-nowrap ${j === 0 || (j === 1 && head[0] === '#') ? 'text-left' : 'text-right'} ${
-                    head[0] === '#' && j === 0 ? 'text-slate w-6' : ''
-                  }`}
-                >
-                  {cell}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function SmallBars({ data }: { data: { label: string; orders: number; revenue: number; avg: number }[] }) {
-  return (
-    <ResponsiveContainer width="100%" height={180}>
-      <BarChart data={data} margin={{ top: 8, right: 4, left: -20, bottom: 0 }}>
-        <CartesianGrid vertical={false} stroke={C.grid} />
-        <XAxis dataKey="label" tick={{ fontSize: 10, fill: C.axis }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={8} />
-        <YAxis tick={{ fontSize: 11, fill: C.axis }} axisLine={false} tickLine={false} allowDecimals={false} />
+    <ResponsiveContainer width="100%" height={150}>
+      <BarChart data={data} margin={{ top: 4, right: 0, left: -28, bottom: 0 }}>
+        <XAxis dataKey="label" tick={{ fontSize: 10, fill: C.axis }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={10} />
+        <YAxis tick={{ fontSize: 10, fill: C.axis }} axisLine={false} tickLine={false} allowDecimals={false} />
         <Tooltip
-          {...tooltipStyle}
+          {...tip}
+          cursor={{ fill: 'rgba(255,255,255,0.04)' }}
           formatter={(v: number, _n: string, item: { payload?: { revenue: number; avg: number } }) => [
             `${v} Orders · ${money(item.payload?.revenue ?? 0)} · Avg ${money(item.payload?.avg ?? 0)}`,
             '',
           ]}
           separator=""
         />
-        <Bar dataKey="orders" fill={C.revenue} radius={[4, 4, 0, 0]} maxBarSize={28} />
+        <Bar dataKey="orders" radius={[4, 4, 0, 0]} maxBarSize={24}>
+          {data.map((d) => (
+            <Cell key={d.label} fill={d.orders === max && max > 0 ? C.revenue : 'rgba(200,32,47,0.35)'} />
+          ))}
+        </Bar>
       </BarChart>
     </ResponsiveContainer>
+  );
+}
+
+/** Accept -> Prep -> Drive, with the typical minutes for each. */
+function SpeedLine({ accept, leave, drive }: { accept: number | null; leave: number | null; drive: number | null }) {
+  const parts = [
+    { label: 'Accept', value: accept, color: '#f5b342' },
+    { label: 'Prep', value: leave, color: '#4c9dff' },
+    { label: 'Drive', value: drive, color: '#22c55e' },
+  ];
+  const total = parts.reduce((s, p) => s + (p.value ?? 0), 0) || 1;
+  return (
+    <div>
+      <div className="flex h-2.5 rounded-full overflow-hidden gap-0.5 bg-white/[0.04]">
+        {parts.map((p) => (
+          <div key={p.label} style={{ width: `${((p.value ?? 0) / total) * 100}%`, minWidth: p.value ? 6 : 0, background: p.color }} />
+        ))}
+      </div>
+      <div className="grid grid-cols-3 gap-2 mt-3">
+        {parts.map((p) => (
+          <div key={p.label}>
+            <div className="flex items-center gap-1.5 text-[11px] text-white/45">
+              <span className="w-1.5 h-1.5 rounded-full" style={{ background: p.color }} />
+              {p.label}
+            </div>
+            <div className="text-sm font-semibold tabular mt-0.5">{duration(p.value)}</div>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -817,12 +953,12 @@ function Heatmap({ grid, metric }: { grid: { orders: number; revenue: number }[]
   const cell = hover ? grid[hover.d][hover.h] : null;
   return (
     <div>
-      <div className="overflow-x-auto">
-        <div className="min-w-[560px]">
-          <div className="grid grid-cols-[2.5rem_repeat(24,minmax(0,1fr))] gap-[2px]">
+      <div className="overflow-x-auto no-scrollbar">
+        <div className="min-w-[580px]">
+          <div className="grid grid-cols-[2.25rem_repeat(24,minmax(0,1fr))] gap-[3px]">
             {grid.map((row, d) => (
               <div key={d} className="contents">
-                <div className="text-[10px] text-slate flex items-center">{WEEKDAYS[d]}</div>
+                <div className="text-[10px] text-white/40 flex items-center">{WEEKDAYS[d]}</div>
                 {row.map((c, h) => (
                   <div
                     key={h}
@@ -830,7 +966,7 @@ function Heatmap({ grid, metric }: { grid: { orders: number; revenue: number }[]
                     onMouseLeave={() => setHover(null)}
                     onClick={() => setHover({ d, h })}
                     title={`${WEEKDAYS_LONG[d]} ${hourLabel(h)}: ${c.orders} Orders · ${money(c.revenue)}`}
-                    className={`aspect-square rounded-[3px] ${hover && hover.d === d && hover.h === h ? 'ring-2 ring-white' : ''}`}
+                    className={`aspect-square rounded-[4px] transition-transform ${hover && hover.d === d && hover.h === h ? 'ring-2 ring-white scale-110' : ''}`}
                     style={{ background: color(c[metric]) }}
                   />
                 ))}
@@ -838,7 +974,7 @@ function Heatmap({ grid, metric }: { grid: { orders: number; revenue: number }[]
             ))}
             <div />
             {Array.from({ length: 24 }, (_, h) => (
-              <div key={h} className="text-[9px] text-slate text-center">
+              <div key={h} className="text-[9px] text-white/35 text-center pt-1">
                 {h % 3 === 0 ? hourLabel(h).replace('AM', 'a').replace('PM', 'p') : ''}
               </div>
             ))}
@@ -846,7 +982,7 @@ function Heatmap({ grid, metric }: { grid: { orders: number; revenue: number }[]
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 mt-3 text-xs">
-        <span className="text-slate min-h-[1rem]">
+        <span className="text-white/45 min-h-[1rem]">
           {hover && cell ? (
             <>
               <span className="text-white font-semibold">
@@ -858,7 +994,7 @@ function Heatmap({ grid, metric }: { grid: { orders: number; revenue: number }[]
             'Hover Or Tap A Square'
           )}
         </span>
-        <span className="flex items-center gap-1 text-slate">
+        <span className="flex items-center gap-1 text-white/40">
           Less
           {HEAT.map((c) => (
             <span key={c} className="w-3 h-3 rounded-[3px] inline-block" style={{ background: c }} />
