@@ -1,5 +1,6 @@
 import { getCustomerStats } from '@/lib/customerStats';
 import CustomersClient from '@/components/CustomersClient';
+import { getTrendOrders, type TrendOrder } from '@/lib/customerTrends';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -20,5 +21,9 @@ export default async function CustomerAdminPage() {
       </div>
     );
   }
-  return <CustomersClient stats={stats} />;
+  let trends: TrendOrder[] = [];
+  try {
+    trends = await getTrendOrders(stats.customers.map((c) => ({ id: c.id, name: c.name, tier: c.tier })));
+  } catch {}
+  return <CustomersClient stats={stats} trends={trends} />;
 }

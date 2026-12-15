@@ -5,7 +5,7 @@
 
 import { supabaseServer } from './supabase';
 import { fetchAll } from './fetchAll';
-import type { ContactType, Order, OrderStatus } from './orders';
+import { isNotVerified, type ContactType, type Order, type OrderStatus } from './orders';
 import { allReviews } from './reviews';
 
 type CustomerDb = {
@@ -20,8 +20,11 @@ type CustomerDb = {
 
 type OrderLite = Pick<
   Order,
-  'id' | 'order_number' | 'public_token' | 'items' | 'total' | 'status' | 'city' | 'payment_method' | 'created_at'
+  'id' | 'order_number' | 'public_token' | 'items' | 'total' | 'status' | 'city' | 'payment_method' | 'created_at' | 'cancel_reason'
 > & { customer_id: string | null };
+
+import { REGULAR_MIN_ORDERS, VIP_TOP_N, type CustomerTier } from './tiers';
+export type { CustomerTier } from './tiers';
 
 export type CustomerSummary = {
   id: string;
@@ -50,6 +53,8 @@ export type CustomerSummary = {
   }[];
   avgRating: number | null;
   reviewCount: number;
+  delivered: number;
+  tier: CustomerTier | null;
 };
 
 export type CustomerStats = {
@@ -82,6 +87,21 @@ function topKey(counts: Map<string, number>) {
   return best;
 }
 
+function assignTiers(list: CustomerSummary[]) {
+  const proven = list.filter((c) => c.delivered > 0);
+  const vip = new Set<string>();
+  const top = (cmp: (a: CustomerSummary, b: CustomerSummary) => number) =>
+    [...proven].sort(cmp).slice(0, VIP_TOP_N).forEach((c) => vip.add(c.id));
+  top((a, b) => b.spent - a.spent || b.orders - a.orders);
+  top((a, b) => b.orders - a.orders || b.spent - a.spent);
+  for (const c of list) {
+    if (c.delivered === 0) c.tier = c.tier === 'not_verified' ? 'not_verified' : 'new';
+    else if (vip.has(c.id)) c.tier = 'vip';
+    else if (c.orders >= REGULAR_MIN_ORDERS) c.tier = 'regular';
+    else c.tier = null;
+  }
+}
+
 export async function getCustomerStats(): Promise<CustomerStats> {
   const sb = supabaseServer();
   const [customers, orders, reviews] = await Promise.all([
@@ -91,7 +111,7 @@ export async function getCustomerStats(): Promise<CustomerStats> {
     fetchAll<OrderLite>((from, to) =>
       sb
         .from('orders')
-        .select('id, order_number, public_token, customer_id, items, total, status, city, payment_method, created_at')
+        .select('id, order_number, public_token, customer_id, items, total, status, city, payment_method, created_at, cancel_reason')
         .not('customer_id', 'is', null)
         .order('created_at', { ascending: false })
         .order('id')
@@ -164,8 +184,11 @@ export async function getCustomerStats(): Promise<CustomerStats> {
       })),
       avgRating: myReviews.length ? myReviews.reduce((s, r) => s + r.rating, 0) / myReviews.length : null,
       reviewCount: myReviews.length,
+      delivered: all.filter((o) => o.status === 'delivered').length,
+      tier: all.some((o) => o.status === 'cancelled' && isNotVerified(o.cancel_reason)) ? 'not_verified' : null,
     };
   });
+  assignTiers(summaries);
 
   const repeat = summaries.filter((s) => s.orders >= 2).length;
   const ordering = summaries.filter((s) => s.orders >= 1).length;

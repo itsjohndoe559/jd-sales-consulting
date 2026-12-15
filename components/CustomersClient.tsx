@@ -4,10 +4,15 @@ import { useMemo, useState } from 'react';
 import { money, dateTime, BUSINESS_TIMEZONE } from '@/lib/format';
 import { STATUS_LABELS, contactLinks, contactString, prettyContact, type ContactType, type OrderStatus } from '@/lib/orders';
 import type { CustomerStats, CustomerSummary } from '@/lib/customerStats';
+import type { TrendOrder } from '@/lib/customerTrends';
+import type { CustomerTier } from '@/lib/tiers';
+import CustomerTrends, { TierChip } from './CustomerTrends';
 import { ContactBadge } from './order/OrderUI';
 import { Stars } from './order/ReviewCard';
 
 type Sort = 'spent' | 'orders' | 'recent' | 'newest';
+type Tab = 'customers' | 'trends';
+const TIER_ORDER: CustomerTier[] = ['vip', 'regular', 'new', 'not_verified'];
 
 const SORTS: { key: Sort; label: string }[] = [
   { key: 'spent', label: 'Top Spenders' },
@@ -41,14 +46,16 @@ function daysAgo(iso: string | null) {
   return d <= 0 ? 'Today' : d === 1 ? 'Yesterday' : `${d}d Ago`;
 }
 
-export default function CustomersClient({ stats }: { stats: CustomerStats }) {
+export default function CustomersClient({ stats, trends }: { stats: CustomerStats; trends: TrendOrder[] }) {
+  const [tab, setTab] = useState<Tab>('customers');
+  const [tier, setTier] = useState<CustomerTier | null>(null);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('spent');
   const [openId, setOpenId] = useState<string | null>(null);
 
   const list = useMemo(() => {
     const q = query.trim().toLowerCase().replace(/^@/, '');
-    let rows = stats.customers;
+    let rows = tier ? stats.customers.filter((c) => c.tier === tier) : stats.customers;
     if (q) {
       const digits = q.replace(/\D/g, '');
       rows = rows.filter(
@@ -68,16 +75,40 @@ export default function CustomersClient({ stats }: { stats: CustomerStats }) {
         ? t(b.lastOrderAt) - t(a.lastOrderAt)
         : t(b.joinedAt) - t(a.joinedAt)
     );
-  }, [stats.customers, query, sort]);
+  }, [stats.customers, query, sort, tier]);
+
+  const tierCounts = useMemo(() => {
+    const n: Record<CustomerTier, number> = { vip: 0, regular: 0, new: 0, not_verified: 0 };
+    for (const c of stats.customers) if (c.tier) n[c.tier] += 1;
+    return n;
+  }, [stats.customers]);
 
   const mixTotal = stats.contactMix.phone + stats.contactMix.ig + stats.contactMix.snap || 1;
 
   return (
     <div className="max-w-5xl">
-      <div className="mb-5">
-        <h1 className="text-2xl font-bold">Customer Admin</h1>
-        <p className="text-sm text-slate mt-0.5">Accounts From The /order Page</p>
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">Customer Admin</h1>
+          <p className="text-sm text-slate mt-0.5">Accounts From The /order Page</p>
+        </div>
+        <div className="flex gap-1 bg-paper rounded-full p-1 text-sm">
+          {(['customers', 'trends'] as Tab[]).map((t) => (
+            <button
+              key={t}
+              onClick={() => setTab(t)}
+              className={`px-4 py-1.5 rounded-full font-semibold ${tab === t ? 'bg-jdred text-white' : 'text-slate hover:text-white'}`}
+            >
+              {t === 'customers' ? 'Customers' : 'Trends'}
+            </button>
+          ))}
+        </div>
       </div>
+
+      {tab === 'trends' ? (
+        <CustomerTrends orders={trends} />
+      ) : (
+      <>
 
       {/* Headline stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
@@ -153,6 +184,28 @@ export default function CustomersClient({ stats }: { stats: CustomerStats }) {
         )}
       </div>
 
+      {/* Tiers */}
+      <div className="flex flex-wrap gap-2 mb-3">
+        {TIER_ORDER.map((t) => (
+          <button
+            key={t}
+            onClick={() => setTier(tier === t ? null : t)}
+            className={`rounded-full transition-opacity ${tier && tier !== t ? 'opacity-40 hover:opacity-80' : ''} ${tier === t ? 'ring-2 ring-white/60' : ''}`}
+            aria-pressed={tier === t}
+          >
+            <span className="inline-flex items-center">
+              <TierChip tier={t} />
+              <span className="ml-1.5 mr-1 text-sm font-bold tabular">{tierCounts[t]}</span>
+            </span>
+          </button>
+        ))}
+        {tier && (
+          <button onClick={() => setTier(null)} className="text-xs text-slate hover:text-white px-2">
+            Show All
+          </button>
+        )}
+      </div>
+
       {/* Customer list */}
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <input
@@ -200,8 +253,12 @@ export default function CustomersClient({ stats }: { stats: CustomerStats }) {
         </div>
       )}
       <p className="text-[11px] text-slate mt-3">
-        Orders + spent count everything except cancelled orders. Past phone-number orders were linked when accounts launched.
+        Orders + spent count everything except cancelled orders. Past phone-number orders were linked when accounts launched. Tiers: VIP = top 5
+        spenders + top 5 by orders, REGULAR = 3+ orders, NEW = no delivered order yet, NOT VERIFIED = cancelled as Not Verified with no
+        delivery.
       </p>
+      </>
+      )}
     </div>
   );
 }
@@ -261,7 +318,10 @@ function CustomerRow({ c, rank, open, onToggle }: { c: CustomerSummary; rank: nu
             )}
             <Avatar c={c} />
             <div className="min-w-0">
-              <div className="font-semibold truncate">{titleCase(c.name) || 'No Name'}</div>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="font-semibold truncate">{titleCase(c.name) || 'No Name'}</span>
+                {c.tier && <TierChip tier={c.tier} />}
+              </div>
               <div className="flex items-center gap-1.5 text-xs text-slate min-w-0">
                 <ContactBadge type={c.contactType} size={14} />
                 <span className="truncate">{prettyContact(c.contactType, c.contact)}</span>
