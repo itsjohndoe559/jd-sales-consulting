@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { money, dateTime, BUSINESS_TIMEZONE } from '@/lib/format';
+import { money, dateTime, relativeDay, BUSINESS_TIMEZONE } from '@/lib/format';
 import { STATUS_LABELS, contactLinks, contactString, prettyContact, type ContactType, type OrderStatus } from '@/lib/orders';
 import type { CustomerStats, CustomerSummary } from '@/lib/customerStats';
 import type { TrendOrder } from '@/lib/customerTrends';
@@ -41,11 +41,7 @@ function niceDate(iso: string) {
   return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: BUSINESS_TIMEZONE });
 }
 
-function daysAgo(iso: string | null) {
-  if (!iso) return '—';
-  const d = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
-  return d <= 0 ? 'Today' : d === 1 ? 'Yesterday' : `${d}d Ago`;
-}
+const daysAgo = relativeDay; // Pacific calendar days
 
 export default function CustomersClient({ stats, trends }: { stats: CustomerStats; trends: TrendOrder[] }) {
   const [tab, setTab] = useState<Tab>('customers');

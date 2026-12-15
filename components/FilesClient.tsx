@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useRouter } from 'next/navigation';
 import SearchBar from './SearchBar';
+import { shortDate } from '@/lib/format';
 import FilterChips from './FilterChips';
 import UploadFileModal from './UploadFileModal';
 import type { BusinessFile, FileCategory } from '@/lib/types';
@@ -138,7 +139,7 @@ export default function FilesClient({ files }: { files: BusinessFile[] }) {
                 <div className="font-medium truncate">{f.name}</div>
                 <div className="text-xs text-slate flex gap-2 flex-wrap">
                   <span className="bg-line/50 px-2 py-0.5 rounded-full">{f.category}</span>
-                  <span>{new Date(f.uploaded_at).toLocaleDateString('en-US')}</span>
+                  <span>{shortDate(f.uploaded_at)}</span>
                   {formatSize(f.size_bytes) && <span>{formatSize(f.size_bytes)}</span>}
                 </div>
               </div>

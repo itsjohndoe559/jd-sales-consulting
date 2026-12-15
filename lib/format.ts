@@ -127,6 +127,18 @@ export function addDaysToDateStr(dateStr: string, n: number) {
   ).padStart(2, '0')}`;
 }
 
+/**
+ * "Today" / "Yesterday" / "3d Ago" by Pacific CALENDAR day, not by 24-hour
+ * stretches - so an 11 PM order shows as Yesterday the next morning.
+ */
+export function relativeDay(iso: string | null) {
+  if (!iso) return '—';
+  const [y1, m1, d1] = businessDateStr(iso).split('-').map(Number);
+  const [y2, m2, d2] = todayInBusinessTz().split('-').map(Number);
+  const days = Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
+  return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : `${days}d Ago`;
+}
+
 /** Full weekday name (Monday, Tuesday, ...) in the business's local timezone. */
 export function businessWeekday(iso: string) {
   return new Date(iso).toLocaleDateString('en-US', {
