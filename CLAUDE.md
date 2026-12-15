@@ -7,3 +7,5 @@ Quick rules:
 - Always paste SQL in the reply as a copy-paste block, and save it to `supabase/<feature>.sql` (safe to re-run).
 - Type-check and build before handing anything over; screenshot UI changes.
 - Never touch the House Junkies Supabase project; JD Sales data never mixes with other businesses.
+- Admin pages use the shared kit in `components/admin/ui.tsx` - match that look for any new admin UI.
+- Send phone-size screenshots for UI changes (Dominic checks everything on iPhone).

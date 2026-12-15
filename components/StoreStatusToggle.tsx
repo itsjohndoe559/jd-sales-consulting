@@ -37,7 +37,12 @@ function quickPicks(): { key: string; label: string; value: string }[] {
  * Johnny will be back (optional); the sign flips back to Open by itself
  * at that time.
  */
-export default function StoreStatusToggle({ compact }: { compact?: boolean }) {
+/**
+ * `compact`: smaller (dashboard card). `header`: full size on tablet/desktop,
+ * compact on phones so it fits beside a page title; its picker opens to the
+ * right edge.
+ */
+export default function StoreStatusToggle({ compact, header }: { compact?: boolean; header?: boolean }) {
   const [status, setStatus] = useState<StoreStatus | null>(null);
   const [picking, setPicking] = useState(false);
   const [backAt, setBackAt] = useState('');
@@ -98,26 +103,32 @@ export default function StoreStatusToggle({ compact }: { compact?: boolean }) {
   if (!status) return <div className={`rounded-2xl bg-white/[0.03] animate-pulse ${compact ? 'h-12 w-44' : 'h-14 w-64'}`} />;
 
   const open = status.isOpen;
+  // Size classes: compact everywhere, full everywhere, or compact -> full at sm.
+  const sz = compact
+    ? { box: 'pl-2.5 pr-3 py-2 gap-3', icon: 'w-8 h-8', title: 'text-[13px]', sub: 'max-w-[160px]' }
+    : header
+    ? { box: 'pl-2 pr-2.5 py-1.5 gap-2 sm:pl-3 sm:pr-4 sm:py-2.5 sm:gap-3', icon: 'w-8 h-8 sm:w-9 sm:h-9', title: 'text-[13px] sm:text-sm', sub: 'max-w-[120px] sm:max-w-[160px]' }
+    : { box: 'pl-3 pr-4 py-2.5 gap-3', icon: 'w-9 h-9', title: 'text-sm', sub: 'max-w-[160px]' };
   const sub = open ? 'Taking Orders' : status.backAt ? `Back ${formatBackAt(status.backAt)}` : 'No Return Time Set';
 
   return (
     <div ref={ref} className="relative">
       <div
-        className={`flex items-center gap-3 rounded-2xl border transition-colors ${compact ? 'pl-2.5 pr-3 py-2' : 'pl-3 pr-4 py-2.5'} ${
+        className={`flex items-center rounded-2xl border transition-colors ${sz.box} ${
           open ? 'border-jdgreen/25 bg-jdgreen/[0.07]' : 'border-jdred/30 bg-jdred/[0.08]'
         }`}
       >
         <span
-          className={`relative rounded-xl flex items-center justify-center ${compact ? 'w-8 h-8' : 'w-9 h-9'} ${
+          className={`relative rounded-xl flex items-center justify-center ${sz.icon} ${
             open ? 'bg-jdgreen/15 text-[#3ddc97]' : 'bg-jdred/15 text-[#ff6b6b]'
           }`}
         >
           <Icon name="store" size={compact ? 15 : 17} />
           <span className={`absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-[#121417] ${open ? 'bg-jdgreen' : 'bg-jdred'}`} />
         </span>
-        <div className="min-w-0 mr-1">
-          <div className={`font-semibold leading-tight ${compact ? 'text-[13px]' : 'text-sm'}`}>{busy ? 'Saving...' : open ? 'Store Open' : 'Store Closed'}</div>
-          <div className="text-[11px] text-white/50 truncate max-w-[160px]">{sub}</div>
+        <div className="min-w-0 mr-0.5">
+          <div className={`font-semibold leading-tight whitespace-nowrap ${sz.title}`}>{busy ? 'Saving...' : open ? 'Store Open' : 'Store Closed'}</div>
+          <div className={`text-[11px] text-white/50 truncate ${sz.sub}`}>{sub}</div>
         </div>
         <Switch
           on={open}
@@ -128,7 +139,7 @@ export default function StoreStatusToggle({ compact }: { compact?: boolean }) {
       </div>
 
       {picking && open && (
-        <div className={`absolute ${compact ? 'left-0' : 'left-0 sm:left-auto sm:right-0'} top-full mt-2 z-40 w-[300px] max-w-[calc(100vw-2rem)] rounded-2xl border border-white/10 bg-[#1B1E23] shadow-[0_20px_50px_-10px_rgba(0,0,0,.8)] p-4 animate-[fadeIn_.12s_ease-out]`}>
+        <div className={`absolute ${compact ? 'left-0' : header ? 'right-0' : 'left-0 sm:left-auto sm:right-0'} top-full mt-2 z-40 w-[300px] max-w-[calc(100vw-2rem)] rounded-2xl border border-white/10 bg-[#1B1E23] shadow-[0_20px_50px_-10px_rgba(0,0,0,.8)] p-4 animate-[fadeIn_.12s_ease-out]`}>
           <div className="flex items-center justify-between mb-1">
             <div className="font-semibold">Close The Store</div>
             <button onClick={() => setPicking(false)} aria-label="Cancel" className="text-white/40 hover:text-white p-1 -m-1">

@@ -196,14 +196,14 @@ export async function getCustomerStats(): Promise<CustomerStats> {
     contactMix,
     topItems: Array.from(itemTotals, ([tag, qty]) => ({ tag, qty }))
       .sort((a, b) => b.qty - a.qty)
-      .slice(0, 5),
+      .slice(0, 10),
     topCities: Array.from(cityTotals, ([city, n]) => ({ city, orders: n }))
       .sort((a, b) => b.orders - a.orders)
-      .slice(0, 5),
+      .slice(0, 10),
     avgRating: reviews.length ? reviews.reduce((s, r) => s + r.rating, 0) / reviews.length : null,
     reviewCount: reviews.length,
     lowReviews: reviews.filter((r) => r.rating <= 2).length,
-    recentReviews: reviews.slice(0, 8).map((r) => {
+    recentReviews: reviews.slice(0, 20).map((r) => {
       const order = orders.find((o) => o.id === r.orderId);
       const cust = r.customerId ? customers.find((c) => c.id === r.customerId) : undefined;
       return {

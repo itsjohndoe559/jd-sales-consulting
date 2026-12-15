@@ -1,4 +1,4 @@
-# HANDOFF - Start Here (12/14/26)
+# HANDOFF - Start Here (updated 12/15/26)
 
 This is the entry point for a new Claude Code session on the JD Sales dashboard. Read this file first, then `CONTEXT.md` for the full feature-by-feature reference.
 
@@ -11,18 +11,28 @@ This is the entry point for a new Claude Code session on the JD Sales dashboard.
 
 ## 1. Current state
 
-- GitHub `main` (commit `6ed24bd`) is the source of truth and includes everything built so far, up to and including **2 For Bundles** (12/13/26).
-- Dominic's own latest edit on main: delivery fees in `DELIVERY_AREAS` (lib/orders.ts) are now Visalia Free, Goshen Free, Farmersville $5, Tulare $5, Exeter $5, Ivanhoe $5, Lemon Cove $10, Dinuba $20, Orosi $20, Woodlake $20, Hanford $25.
-- `npm run build` passes clean.
-- All SQL files in `supabase/` have been run by Dominic except possibly `bundles.sql` (he was given it on 12/13/26; if bundle discounts aren't saving on orders, re-run it, it's safe to re-run).
-- Docs cleaned up 12/14/26: CONTEXT.md rewritten as a current reference (now includes the Financials section), README rewritten, stray `review/test` file deleted.
+- GitHub `main` is the source of truth (run `git log -5` to see the latest). `npm run build` passes clean. Pushing straight to `main` worked all session on 12/14-12/15 (the old 403 is fixed).
+- **No pending SQL.** Everything shipped 12/14-12/15 needed no database changes. Possibly un-run: `bundles.sql` (if bundle discounts aren't saving on orders, re-run it; it's safe to re-run).
+- **Shipped 12/14-12/15/26** (details in CONTEXT.md):
+  - Docs rewrite (CONTEXT.md, README, this file).
+  - **Christmas theme** on `/order` (lights, snow, Santa hat, candy-cane progress bar). Turn off after the holidays with `HOLIDAY_THEME = false` in lib/orders.ts.
+  - Shop phone is now **(559) 306-6338**. Sale items show **PRICE DROP** (chip is still DEALS).
+  - City dropdown reads "Visalia (FREE)" / "Hanford ($25)", cheapest first, built from `DELIVERY_AREAS`.
+  - **Smart menu:** logged-in customer's #1 item glows yellow; first load (no filter/search/sort) is curated: favorite, then their past buys, then a profit + slow-mover order (`getFeaturedOrder()`). Any chip/search/sort = plain A-Z / price.
+  - **PEOPLE ALSO GET** row in the cart under Checkout (bought-together, topped up with highest-stock items).
+  - **Customer tiers** (VIP / REGULAR / NEW / NOT VERIFIED) on Customer Admin, Order Admin and the dashboard order card.
+  - **Customer Admin Trends tab** (range, hourly/daily/weekly/monthly, tier filter, metrics bar, heatmap, leaderboards, items, cities, loyalty, delivery speed, profit per customer).
+  - Fixed "Last Order" Today/Yesterday to use Pacific calendar days (`relativeDay()` in lib/format.ts).
+  - **Visual overhaul** of Order Admin, Customer Admin, Trends, the store open/closed switch and the dashboard order card (shared kit `components/admin/ui.tsx`). Dominic loves this look - match it for any new admin work.
+  - Last tweaks (12/15): store switch sits right of the Orders title; "Active Orders" tab; compact order cards (small #, status + tier centered, total + payment right, timer under the tracker, name + contact on one line, Accept Order 3/4 + CANCEL 1/4 on new orders, Copy Link / Delete in ⋯); "$X DAILY SALES"; completed rows show name + tier and a city bubble; Customer Admin top items/cities show top 3 with "See Top 10"; reviews collapsed behind "View Reviews".
+- **Dominic's direction:** he does ZERO customer outreach (JD Sales is exclusive - don't propose win-back / reminder features). He doesn't want popular/"hot" badges or pushing best sellers (he sometimes wants hot items to slow down). Keep Trends as is - he loves it.
 
 ## 2. How Dominic works (follow these)
 
 - **Direct and informal.** Skip preamble, do the work, then report briefly. Don't ask him things you can decide; state the assumption instead.
 - **Shipping code:** he wants finished work on `main` without being asked ("BRO STOP DOING THAT PUSH TO MAIN"). If pushing fails (it did with a 403 for the last several sessions), **give him the changed files as a zip that keeps folder paths** so he can drag them into GitHub's "Add file > Upload files" on the repo root and commit to main. Only include files that changed.
 - **SQL:** always paste SQL directly in the reply as a copy-paste code block (he runs it in the Supabase SQL Editor). Also save it to `supabase/<feature>.sql`, written to be safe to re-run (`if not exists` etc.).
-- **Test before handing over.** Type-check (`npx tsc --noEmit`) and build (`npx next build`). For UI, run `next dev` with dummy env vars and use Playwright with `page.route()` to mock `/api/order/menu`, `/api/order/account`, `/api/order/store` (the `/order` page is client-only, so this works without a database). Send him a screenshot when it's visual.
+- **Test before handing over.** Type-check (`npx tsc --noEmit`) and build (`npx next build`). For UI, run `next dev` with dummy env vars (`NEXT_PUBLIC_SUPABASE_URL=http://localhost:1 SUPABASE_SERVICE_ROLE_KEY=x SITE_PASSCODE=x SESSION_SECRET=<32+ chars>`) and screenshot with Playwright. `/order` is client-only: mock `/api/order/menu`, `/api/order/account`, `/api/order/store` with `page.route()`. Admin pages are server-rendered from Supabase, so make a temporary `app/zz-<name>/page.tsx` that renders the client component (e.g. `OrdersClient`, `CustomersClient`) with fake data, exempt `/zz-` in `middleware.ts`, and mock `/api/orders` + `/api/store-status`. Delete the test page, restore middleware and delete `.next/types/app/zz-*` before shipping. Send him phone-size screenshots (he checks on iPhone).
 - **Copy rules for the customer site:** Title Case ("Like This") or ALL CAPS for prompts/status text, no filler subtext, no em dashes in client docs (use a hyphen).
 - **Shop contact:** Snapchat `jd_resellz` and phone (559) 306-6338 (`SHOP_SNAPCHAT` / `SHOP_PHONE` in lib/orders.ts). The shop has no Instagram; Instagram exists only as a *customer* contact option at checkout/login.
 
@@ -50,8 +60,14 @@ This is the entry point for a new Claude Code session on the JD Sales dashboard.
 | Order status / receipt page `/order/<token>` | `components/order/OrderStatusView.tsx` |
 | Shared order UI (OPEN/CLOSED sign, ContactInput, Stepper, Sheet, PayAtDeliveryNotice) | `components/order/OrderUI.tsx`, `OrderChrome.tsx` |
 | Public APIs | `app/api/order/route.ts` (place order), `menu/`, `store/`, `account/`, `[token]/` (status + review) |
-| Order Admin page | `components/OrdersClient.tsx`, API `app/api/orders/` + `[id]/` |
-| Customer Admin page | `components/CustomersClient.tsx` |
+| Order Admin page (cards, tracker, status colors `STATUS_STYLE`, `StatusPill`) | `components/OrdersClient.tsx`, API `app/api/orders/` + `[id]/` |
+| Dashboard order card | `components/OrderAdminPreview.tsx` |
+| Customer Admin page (Customers tab) | `components/CustomersClient.tsx`, data `lib/customerStats.ts` |
+| Customer Admin Trends tab | `components/CustomerTrends.tsx`, data `lib/customerTrends.ts`, math `lib/trendsMath.ts` |
+| Customer tiers (rule `computeTiers`, labels) | `lib/tiers.ts`, chip `components/TierChip.tsx`, order admin `markTiers()` in `lib/ordersData.ts` |
+| Admin UI kit (Panel, Segmented, Tabs, Switch, Menu, DeltaPill, Sparkline, MeterBar, Avatar, Icon) | `components/admin/ui.tsx` + `.panel` in `app/globals.css` |
+| Smart menu: featured order, People Also Get | `getFeaturedOrder()` / `getAlsoGet()` in `lib/ordersData.ts`, returned by `app/api/order/menu/route.ts` |
+| Christmas theme | `components/order/Holiday.tsx`, `HOLIDAY_THEME` in `lib/orders.ts` |
 | Inventory "Order Page" panel (tag, photo, show on /order, deal + old price, 2 For bundle, category, flavors) | `components/OrderPageForm.tsx` (used by `components/InventoryTable.tsx`, mobile + desktop) -> PATCH `app/api/products/route.ts` |
 | Open/closed sign | `lib/storeStatus.ts`, `components/StoreStatusToggle.tsx`, `/api/store-status` |
 | Live polling for admin | `hooks/useLiveOrders.ts` |
@@ -81,7 +97,8 @@ select sku, sum(change) as on_hand from inventory_adjustments where sku = 'PH' g
 
 ## 7. Sandbox gotchas from past sessions
 
-- **GitHub push 403:** the session's GitHub access needs the Claude GitHub App installed on the `itsjohndoe559` account and GitHub connected at claude.ai. If push fails, don't burn turns retrying; deliver the zip.
+- **GitHub push 403:** fixed as of 12/14 (pushes to `main` worked). If it comes back, the session's GitHub access needs the Claude GitHub App installed on the `itsjohndoe559` account and GitHub connected at claude.ai. Don't burn turns retrying; deliver the zip.
+- Bash heredocs containing `rm`-like text or odd quoting can trip a safety check; write files with the Write/Edit tools or a Python script instead.
 - `rm` with globs gets blocked by a safety check; delete explicit paths.
 - If you add a temporary test page, also temporarily exempt it in `middleware.ts`, and remove both before shipping. Stale `.next/types/...` dirs for deleted pages break `tsc`; delete those specific dirs.
 - Playwright and Chromium are pre-installed; don't reinstall.
@@ -91,5 +108,8 @@ select sku, sum(change) as on_hand from inventory_adjustments where sku = 'PH' g
 - Square invoice integration (send a Square invoice on Accept / On The Way, mark paid via webhook).
 - Customer text-message status updates (true push isn't possible on iPhone outside home-screen web apps).
 - Permanent in-site "Consultant Report" date-range generator (see CONTEXT.md section 9).
+- Bringing the new admin look (components/admin/ui.tsx) to the other dashboard pages (Dashboard, Transactions, Inventory, P&L, Invoices, Reports, Financials). Dominic mentioned possibly using parallel agents ("swarm") for this later - he said not right now.
+- Customer reorder nudge on /order ("It's been 9 days - run it back?") - he said good future idea, not now.
+- Turn off the Christmas theme after the holidays (`HOLIDAY_THEME = false`).
 
 Ask Dominic before starting any of these.

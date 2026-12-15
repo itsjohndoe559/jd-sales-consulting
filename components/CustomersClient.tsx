@@ -44,6 +44,7 @@ export default function CustomersClient({ stats, trends }: { stats: CustomerStat
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('spent');
   const [openId, setOpenId] = useState<string | null>(null);
+  const [showReviews, setShowReviews] = useState(false);
 
   const list = useMemo(() => {
     const q = query.trim().toLowerCase().replace(/^@/, '');
@@ -160,7 +161,10 @@ export default function CustomersClient({ stats, trends }: { stats: CustomerStat
             />
             {stats.recentReviews.length === 0 ? (
               <div className="text-sm text-white/45">No Reviews Yet. Customers Can Rate An Order Once It&apos;s Delivered.</div>
+            ) : !showReviews ? (
+              <ShowMore onClick={() => setShowReviews(true)} label="View Reviews" />
             ) : (
+              <>
               <div className="grid md:grid-cols-2 gap-3">
                 {stats.recentReviews.map((r, i) => (
                   <div key={i} className={`rounded-xl border px-4 py-3 ${r.rating <= 2 ? 'border-jdred/30 bg-jdred/[0.05]' : 'border-white/[0.06] bg-white/[0.02]'}`}>
@@ -179,6 +183,8 @@ export default function CustomersClient({ stats, trends }: { stats: CustomerStat
                   </div>
                 ))}
               </div>
+              <ShowMore onClick={() => setShowReviews(false)} label="Hide Reviews" up />
+              </>
             )}
           </Panel>
 
@@ -280,7 +286,21 @@ function Metric({ i, icon, label, value, foot, bar }: { i: number; icon: IconNam
   );
 }
 
+function ShowMore({ onClick, label, up }: { onClick: () => void; label: string; up?: boolean }) {
+  return (
+    <button
+      onClick={onClick}
+      className="mt-3 w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.02] py-2 text-xs font-semibold text-white/70 hover:bg-white/[0.05] hover:text-white transition-colors"
+    >
+      {label}
+      <Icon name="chevronDown" size={14} className={up ? 'rotate-180' : ''} />
+    </button>
+  );
+}
+
 function RankPanel({ title, icon, rows, color }: { title: string; icon: IconName; rows: { label: string; value: string; pct: number }[]; color: string }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? rows.slice(0, 10) : rows.slice(0, 3);
   return (
     <Panel>
       <PanelHeader title={title} icon={icon} />
@@ -288,7 +308,7 @@ function RankPanel({ title, icon, rows, color }: { title: string; icon: IconName
         <div className="text-sm text-white/40">Nothing Yet</div>
       ) : (
         <ol className="flex flex-col gap-3">
-          {rows.map((r, i) => (
+          {shown.map((r, i) => (
             <li key={r.label} className="flex items-center gap-3 text-sm">
               <span className={`w-5 text-center text-xs font-bold tabular ${i === 0 ? 'text-[#F5C542]' : 'text-white/35'}`}>{i + 1}</span>
               <div className="flex-1 min-w-0">
@@ -302,6 +322,7 @@ function RankPanel({ title, icon, rows, color }: { title: string; icon: IconName
           ))}
         </ol>
       )}
+      {rows.length > 3 && <ShowMore onClick={() => setAll((v) => !v)} label={all ? 'Show Top 3' : `See Top ${Math.min(10, rows.length)}`} up={all} />}
     </Panel>
   );
 }

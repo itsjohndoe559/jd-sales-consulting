@@ -8,7 +8,7 @@ import StoreStatusToggle from './StoreStatusToggle';
 import PaymentEmblem from './order/PaymentEmblem';
 import { ContactBadge } from './order/OrderUI';
 import { Stars } from './order/ReviewCard';
-import { EmptyState, Icon, LiveDot, Menu, MenuItem, PageHeader, Tabs, type IconName } from './admin/ui';
+import { EmptyState, Icon, LiveDot, Menu, MenuItem, Tabs, type IconName } from './admin/ui';
 import {
   CANCEL_REASONS,
   OPEN_STATUSES,
@@ -17,6 +17,7 @@ import {
   contactLinks,
   contactLabel,
   directionsUrl,
+  formatPhone,
   parseContactString,
   type Order,
   type OrderAction,
@@ -176,20 +177,23 @@ export default function OrdersClient({ orders: initialOrders }: { orders: Order[
         <CancelModal order={cancelFor} onClose={() => setCancelFor(null)} onConfirm={(reason) => act(cancelFor, 'cancel', reason)} />
       )}
 
-      <PageHeader
-        title="Orders"
-        sub={
-          <>
+      {/* Title left, store switch right (same row on phones too) */}
+      <div className="flex items-center justify-between gap-3 mb-6">
+        <div className="min-w-0">
+          <h1 className="text-[28px] font-semibold tracking-tight leading-none">Orders</h1>
+          <div className="text-xs sm:text-sm text-white/50 mt-2 flex items-center gap-2 whitespace-nowrap">
             <LiveDot />
             <span>Live</span>
             <span className="text-white/20">·</span>
             <a href="/order" target="_blank" className="inline-flex items-center gap-1 hover:text-white transition-colors">
-              View Order Page <Icon name="external" size={12} />
+              <span className="hidden sm:inline">View</span> Order Page <Icon name="external" size={12} />
             </a>
-          </>
-        }
-        right={<StoreStatusToggle />}
-      />
+          </div>
+        </div>
+        <div className="shrink-0">
+          <StoreStatusToggle header />
+        </div>
+      </div>
 
       {/* Pipeline */}
       <div className="panel grid grid-cols-2 md:grid-cols-4 mb-8 overflow-hidden">
@@ -201,14 +205,14 @@ export default function OrdersClient({ orders: initialOrders }: { orders: Order[
             <span className="w-1.5 h-1.5 rounded-full bg-[#22c55e]" /> Delivered Today
           </div>
           <div className="text-[26px] font-semibold tabular tracking-tight mt-1 leading-none">{deliveredToday.length}</div>
-          <div className="text-xs text-white/45 mt-1.5 tabular">{money(todaySales)} In Sales</div>
+          <div className="text-xs text-white/45 mt-1.5 tabular">{money(todaySales)} DAILY SALES</div>
         </div>
       </div>
 
       <div className="mb-5">
         <Tabs<'open' | 'done'>
           options={[
-            { key: 'open', label: 'Active', count: open.length },
+            { key: 'open', label: 'Active Orders', count: open.length },
             { key: 'done', label: 'Completed', count: done.length },
           ]}
           value={tab}
@@ -245,10 +249,10 @@ export default function OrdersClient({ orders: initialOrders }: { orders: Order[
         </div>
       ) : (
         <div className="panel overflow-hidden" style={{ padding: 0 }}>
-          <div className="hidden md:grid grid-cols-[5.5rem_8.5rem_1fr_9rem_6rem_1.5rem] gap-4 px-5 py-3 text-xs font-medium text-white/40 border-b border-white/[0.06]">
-            <span>Order</span>
-            <span>Status</span>
+          <div className="hidden md:grid grid-cols-[1fr_8.5rem_1fr_9rem_6rem_1.5rem] gap-4 px-5 py-3 text-xs font-medium text-white/40 border-b border-white/[0.06]">
             <span>Customer</span>
+            <span>Status</span>
+            <span>Contact</span>
             <span>Date</span>
             <span className="text-right">Total</span>
             <span />
@@ -258,20 +262,28 @@ export default function OrdersClient({ orders: initialOrders }: { orders: Order[
               <button
                 onClick={() => setOpenRow(openRow === o.id ? null : o.id)}
                 aria-expanded={openRow === o.id}
-                className="w-full text-left px-5 py-3.5 hover:bg-white/[0.025] transition-colors grid grid-cols-[1fr_auto] md:grid-cols-[5.5rem_8.5rem_1fr_9rem_6rem_1.5rem] gap-x-4 gap-y-1 items-center"
+                className="w-full text-left px-5 py-3.5 hover:bg-white/[0.025] transition-colors grid grid-cols-[1fr_auto] md:grid-cols-[1fr_8.5rem_1fr_9rem_6rem_1.5rem] gap-x-4 gap-y-1 items-center"
               >
-                <span className="font-semibold tabular">#{o.order_number}</span>
+                <span className="flex items-center gap-1.5 min-w-0">
+                  <span className="font-semibold truncate">{displayName(o)}</span>
+                  {o.tier && <TierChip tier={o.tier} />}
+                </span>
                 <span className="md:hidden text-right font-semibold tabular">{money(Number(o.total))}</span>
                 <span>
                   <StatusPill status={o.status} />
                 </span>
                 <span className="md:hidden text-right text-xs text-white/45">{dateTime(o.created_at)}</span>
-                <span className="col-span-2 md:col-span-1 flex items-center gap-2 min-w-0 text-sm text-white/70">
+                <span className="flex items-center gap-2 min-w-0 text-sm text-white/60">
                   <span className="truncate">{contactLabel(o.phone)}</span>
-                  {o.tier && <TierChip tier={o.tier} />}
                   {o.review && <Stars rating={o.review.rating} size={11} />}
                 </span>
-                <span className="hidden md:block text-sm text-white/45">{dateTime(o.created_at)}</span>
+                <span className="md:hidden text-right">
+                  <CityBubble city={o.city} />
+                </span>
+                <span className="hidden md:flex flex-col items-start gap-1 text-sm text-white/45">
+                  {dateTime(o.created_at)}
+                  <CityBubble city={o.city} />
+                </span>
                 <span className="hidden md:block text-right font-semibold tabular">{money(Number(o.total))}</span>
                 <Icon name="chevronDown" size={16} className={`hidden md:block text-white/30 transition-transform ${openRow === o.id ? 'rotate-180' : ''}`} />
               </button>
@@ -354,9 +366,10 @@ function OrderCard({
   const next = NEXT_STEP[o.status];
   const isOpen = OPEN_STATUSES.includes(o.status);
   const address = `${o.address_line}, ${o.city}, CA${o.zip ? ` ${o.zip}` : ''}`;
-  const units = o.items.reduce((s, i) => s + i.qty, 0);
-  const contact = contactLabel(o.phone);
-  const contactType = parseContactString(o.phone)?.type ?? 'phone';
+  const parsed = parseContactString(o.phone);
+  const contactType = parsed?.type ?? 'phone';
+  // Icon says which app, so just the number or @handle next to it.
+  const contactShort = !parsed ? o.phone : parsed.type === 'phone' ? formatPhone(parsed.value) : `@${parsed.value}`;
   const showNew = !!o.new_customer && isOpen;
   const wait = elapsed(o.created_at);
   const waitCls = !isOpen ? '' : wait.mins >= 45 ? 'text-[#ff7b84] bg-[#ff4d5a]/12' : wait.mins >= 20 ? 'text-[#f7c56a] bg-[#f5b342]/12' : 'text-white/60 bg-white/[0.05]';
@@ -386,70 +399,55 @@ function OrderCard({
         </div>
       )}
 
-      {/* Header */}
-      <div className="flex items-start justify-between gap-4 px-5 pt-4">
-        <div className="flex items-start gap-3 min-w-0">
-          <span className="mt-0.5">
-            <ContactBadge type={contactType} size={40} />
-          </span>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-lg font-semibold tracking-tight">#{o.order_number}</span>
-              <StatusPill status={o.status} />
-              {o.tier && !(o.tier === 'new' && showNew) && !(o.tier === 'not_verified' && showNew) && <TierChip tier={o.tier} size="md" />}
-              {o.transaction_id && isOpen && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold tracking-wider text-[#4ade80] bg-[#22c55e]/12 rounded-full px-2 py-0.5">
-                  <Icon name="receipt" size={11} /> SOLD
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-2 text-xs text-white/50 mt-1 flex-wrap">
-              {isOpen ? (
-                <span className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-medium tabular ${waitCls}`}>
-                  <Icon name="clock" size={12} /> {wait.text}
-                </span>
-              ) : (
-                <span>{dateTime(o.created_at)}</span>
-              )}
-              <span>
-                {units} Item{units === 1 ? '' : 's'}
-              </span>
-              <span className="text-white/20">·</span>
-              <span>{o.city}</span>
-            </div>
-          </div>
+      {/* Header: order # | status + tier | total + payment */}
+      <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3 px-4 sm:px-5 pt-3.5">
+        <span className="text-xs font-semibold text-white/40 tabular">#{o.order_number}</span>
+        <div className="flex items-center justify-center gap-1.5 flex-wrap min-w-0">
+          <StatusPill status={o.status} />
+          {o.tier && !(o.tier === 'new' && showNew) && !(o.tier === 'not_verified' && showNew) && <TierChip tier={o.tier} size="md" />}
+          {o.transaction_id && isOpen && (
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold tracking-wider text-[#4ade80] bg-[#22c55e]/12 rounded-full px-2 py-0.5">
+              <Icon name="receipt" size={11} /> SOLD
+            </span>
+          )}
         </div>
-        <div className="text-right shrink-0">
-          <div className="text-2xl font-semibold tabular tracking-tight leading-none">{money(Number(o.total))}</div>
-          <div className="inline-flex items-center gap-1.5 text-xs text-white/55 mt-1.5">
-            <PaymentEmblem method={o.payment_method} size={16} />
+        <div className="text-right">
+          <div className="text-lg font-semibold tabular tracking-tight leading-none">{money(Number(o.total))}</div>
+          <div className="inline-flex items-center gap-1 text-[11px] text-white/55 mt-1">
+            <PaymentEmblem method={o.payment_method} size={14} />
             {o.payment_method}
           </div>
         </div>
       </div>
 
-      {/* Tracker */}
-      <div className="px-5 pt-5 pb-1">
+      {/* Tracker + how long ago */}
+      <div className="px-4 sm:px-5 pt-4">
         <Tracker o={o} />
+        <div className="flex justify-center mt-1">
+          {isOpen ? (
+            <span className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium tabular ${waitCls}`}>
+              <Icon name="clock" size={11} /> {wait.text}
+            </span>
+          ) : (
+            <span className="text-[11px] text-white/40">{dateTime(o.created_at)}</span>
+          )}
+        </div>
       </div>
 
-      <div className="grid md:grid-cols-[1fr_1.05fr] gap-4 p-5 pt-4">
-        {/* Customer */}
+      <div className="grid md:grid-cols-[1fr_1.05fr] gap-3 md:gap-4 p-4 sm:p-5 pt-3 sm:pt-4">
+        {/* Customer: name + contact on one line, address under it */}
         <div className="flex flex-col gap-3 min-w-0">
-          <div className="flex flex-col gap-2 text-sm">
-            {o.customer_name && (
-              <div className="flex items-center gap-2.5">
-                <Icon name="user" size={15} className="text-white/40" />
-                <span className="font-semibold">{o.customer_name}</span>
-              </div>
-            )}
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Icon name={contactType === 'phone' ? 'phone' : 'message'} size={15} className="text-white/40" />
-              <span className="truncate">{contact}</span>
+          <div className="flex flex-col gap-1.5 text-sm">
+            <div className="flex items-center gap-2 min-w-0">
+              {o.customer_name && <span className="font-semibold truncate shrink-0 max-w-[50%]">{titleCase(o.customer_name)}</span>}
+              <span className="inline-flex items-center gap-1.5 min-w-0 text-white/80">
+                <ContactBadge type={contactType} size={16} />
+                <span className="truncate">{contactShort}</span>
+              </span>
             </div>
-            <div className="flex items-start gap-2.5 min-w-0">
+            <div className="flex items-start gap-2 min-w-0">
               <Icon name="pin" size={15} className="text-white/40 mt-0.5" />
-              <span className="text-white/80">{address}</span>
+              <span className="text-white/70">{address}</span>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -528,8 +526,26 @@ function OrderCard({
       </div>
 
       {/* Actions */}
-      <div className="flex items-center gap-2 px-5 py-3.5 border-t border-white/[0.06] bg-white/[0.015]">
-        {next ? (
+      <div className="flex items-center gap-2 px-4 sm:px-5 py-3 border-t border-white/[0.06] bg-white/[0.015]">
+        {o.status === 'new' && next ? (
+          <div className="flex gap-2 flex-1">
+            <button
+              onClick={() => onAct(next.action)}
+              disabled={busy}
+              className={`flex-[3] inline-flex items-center justify-center gap-2 whitespace-nowrap text-white rounded-xl px-4 py-2.5 text-sm font-semibold disabled:opacity-50 active:scale-[.98] transition-all ${next.cls}`}
+            >
+              <Icon name={next.icon} size={17} strokeWidth={2.4} />
+              {busy ? 'Saving...' : next.label}
+            </button>
+            <button
+              onClick={() => onAct('cancel')}
+              disabled={busy}
+              className="flex-1 whitespace-nowrap rounded-xl border border-[#ff4d5a]/40 text-[#ff7b84] px-2 py-2.5 text-sm font-bold tracking-wide hover:bg-[#ff4d5a]/10 disabled:opacity-50 transition-colors"
+            >
+              CANCEL
+            </button>
+          </div>
+        ) : next ? (
           <div className="flex gap-2 flex-1 sm:flex-none">
             <button
               onClick={() => onAct(next.action)}
@@ -553,7 +569,7 @@ function OrderCard({
         ) : (
           <span className="text-xs text-white/40">{o.status === 'delivered' && o.delivered_at ? `Delivered ${dateTime(o.delivered_at)}` : ''}</span>
         )}
-        <div className="ml-auto">
+        <div className="ml-auto shrink-0">
           <Menu
             up
             trigger={(isMenuOpen, toggle) => (
@@ -580,7 +596,7 @@ function OrderCard({
                 >
                   Copy Customer Link
                 </MenuItem>
-                {isOpen && (
+                {isOpen && o.status !== 'new' && (
                   <MenuItem
                     icon="xCircle"
                     danger
@@ -611,6 +627,24 @@ function OrderCard({
         </div>
       </div>
     </article>
+  );
+}
+
+function titleCase(name: string) {
+  return name.trim().replace(/\s+/g, ' ').replace(/(^|[\s'-])(\p{L})/gu, (_, p, c) => p + c.toUpperCase());
+}
+
+/** Customer's name, or their contact when the order has no name. */
+function displayName(o: Order) {
+  return o.customer_name?.trim() ? titleCase(o.customer_name) : contactLabel(o.phone);
+}
+
+function CityBubble({ city }: { city: string }) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] border border-white/[0.07] px-2 py-0.5 text-[10px] font-medium text-white/60">
+      <Icon name="pin" size={10} />
+      {city}
+    </span>
   );
 }
 
