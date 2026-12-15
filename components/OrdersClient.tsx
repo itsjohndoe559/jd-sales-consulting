@@ -399,103 +399,72 @@ function OrderCard({
         </div>
       )}
 
-      {/* Header: order # | status + tier | total + payment */}
-      <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3 px-4 sm:px-5 pt-3.5">
-        <span className="text-xs font-semibold text-white/40 tabular">#{o.order_number}</span>
-        <div className="flex items-center justify-center gap-1.5 flex-wrap min-w-0">
-          <StatusPill status={o.status} />
-          {o.tier && !(o.tier === 'new' && showNew) && !(o.tier === 'not_verified' && showNew) && <TierChip tier={o.tier} size="md" />}
-          {o.transaction_id && isOpen && (
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold tracking-wider text-[#4ade80] bg-[#22c55e]/12 rounded-full px-2 py-0.5">
-              <Icon name="receipt" size={11} /> SOLD
+      <div className="flex flex-col gap-3 p-4 sm:p-5">
+        {/* Customer: tier + name + contact, address under it */}
+        <div className="flex flex-col gap-1.5 text-sm min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            {o.tier && !(o.tier === 'new' && showNew) && !(o.tier === 'not_verified' && showNew) && <TierChip tier={o.tier} size="md" />}
+            {o.customer_name && <span className="font-semibold truncate shrink-0 max-w-[45%]">{titleCase(o.customer_name)}</span>}
+            <span className="inline-flex items-center gap-1.5 min-w-0 text-white/80">
+              <ContactBadge type={contactType} size={16} />
+              <span className="truncate">{contactShort}</span>
             </span>
-          )}
-        </div>
-        <div className="text-right">
-          <div className="text-lg font-semibold tabular tracking-tight leading-none">{money(Number(o.total))}</div>
-          <div className="inline-flex items-center gap-1 text-[11px] text-white/55 mt-1">
-            <PaymentEmblem method={o.payment_method} size={14} />
-            {o.payment_method}
-          </div>
-        </div>
-      </div>
-
-      {/* Tracker + how long ago */}
-      <div className="px-4 sm:px-5 pt-4">
-        <Tracker o={o} />
-        <div className="flex justify-center mt-1">
-          {isOpen ? (
-            <span className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium tabular ${waitCls}`}>
-              <Icon name="clock" size={11} /> {wait.text}
-            </span>
-          ) : (
-            <span className="text-[11px] text-white/40">{dateTime(o.created_at)}</span>
-          )}
-        </div>
-      </div>
-
-      <div className="grid md:grid-cols-[1fr_1.05fr] gap-3 md:gap-4 p-4 sm:p-5 pt-3 sm:pt-4">
-        {/* Customer: name + contact on one line, address under it */}
-        <div className="flex flex-col gap-3 min-w-0">
-          <div className="flex flex-col gap-1.5 text-sm">
-            <div className="flex items-center gap-2 min-w-0">
-              {o.customer_name && <span className="font-semibold truncate shrink-0 max-w-[50%]">{titleCase(o.customer_name)}</span>}
-              <span className="inline-flex items-center gap-1.5 min-w-0 text-white/80">
-                <ContactBadge type={contactType} size={16} />
-                <span className="truncate">{contactShort}</span>
+            {o.transaction_id && isOpen && (
+              <span className="ml-auto inline-flex items-center gap-1 text-[10px] font-bold tracking-wider text-[#4ade80] bg-[#22c55e]/12 rounded-full px-2 py-0.5 shrink-0">
+                <Icon name="receipt" size={11} /> SOLD
               </span>
-            </div>
-            <div className="flex items-start gap-2 min-w-0">
-              <Icon name="pin" size={15} className="text-white/40 mt-0.5" />
-              <span className="text-white/70">{address}</span>
-            </div>
+            )}
           </div>
-          <div className="flex flex-wrap gap-2">
-            {contactLinks(o.phone).map((l) => (
-              <a
-                key={l.label}
-                href={l.href}
-                target={l.href.startsWith('http') ? '_blank' : undefined}
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-white/[0.05] border border-white/[0.07] px-3 py-2 text-xs font-semibold hover:bg-white/[0.09] transition-colors"
-              >
-                <Icon name={l.label === 'Call' ? 'phone' : 'message'} size={14} className="text-[#4ade80]" />
-                {l.label}
-              </a>
-            ))}
+          <div className="flex items-start gap-2 min-w-0">
+            <Icon name="pin" size={15} className="text-white/40 mt-0.5" />
+            <span className="text-white/70">{address}</span>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {contactLinks(o.phone).map((l) => (
             <a
-              href={directionsUrl(address)}
-              target="_blank"
+              key={l.label}
+              href={l.href}
+              target={l.href.startsWith('http') ? '_blank' : undefined}
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 rounded-xl bg-white/[0.05] border border-white/[0.07] px-3 py-2 text-xs font-semibold hover:bg-white/[0.09] transition-colors"
             >
-              <Icon name="navigation" size={14} className="text-[#7db8ff]" />
-              Directions
+              <Icon name={l.label === 'Call' ? 'phone' : 'message'} size={14} className="text-[#4ade80]" />
+              {l.label}
             </a>
-          </div>
-          {o.notes && (
-            <div className="flex gap-2.5 rounded-xl bg-[#f5b342]/[0.08] border border-[#f5b342]/20 px-3.5 py-2.5 text-[13px]">
-              <Icon name="note" size={15} className="text-[#f7c56a] mt-0.5" />
-              <span>
-                <span className="font-semibold text-[#f7c56a]">Note </span>
-                {o.notes}
-              </span>
-            </div>
-          )}
-          {o.cancel_reason && (
-            <div className="flex items-center gap-2 text-sm text-white/55">
-              <Icon name="xCircle" size={15} /> Cancelled: {o.cancel_reason}
-            </div>
-          )}
-          {o.review && (
-            <div className="rounded-xl bg-white/[0.03] border border-white/[0.06] px-3.5 py-2.5 text-[13px]">
-              <Stars rating={o.review.rating} size={15} />
-              {o.review.feedback && <div className="text-white/60 italic mt-1">&ldquo;{o.review.feedback}&rdquo;</div>}
-            </div>
-          )}
+          ))}
+          <a
+            href={directionsUrl(address)}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-white/[0.05] border border-white/[0.07] px-3 py-2 text-xs font-semibold hover:bg-white/[0.09] transition-colors"
+          >
+            <Icon name="navigation" size={14} className="text-[#7db8ff]" />
+            Directions
+          </a>
         </div>
+        {o.notes && (
+          <div className="flex gap-2.5 rounded-xl bg-[#f5b342]/[0.08] border border-[#f5b342]/20 px-3.5 py-2.5 text-[13px]">
+            <Icon name="note" size={15} className="text-[#f7c56a] mt-0.5" />
+            <span>
+              <span className="font-semibold text-[#f7c56a]">Note </span>
+              {o.notes}
+            </span>
+          </div>
+        )}
+        {o.cancel_reason && (
+          <div className="flex items-center gap-2 text-sm text-white/55">
+            <Icon name="xCircle" size={15} /> Cancelled: {o.cancel_reason}
+          </div>
+        )}
+        {o.review && (
+          <div className="rounded-xl bg-white/[0.03] border border-white/[0.06] px-3.5 py-2.5 text-[13px]">
+            <Stars rating={o.review.rating} size={15} />
+            {o.review.feedback && <div className="text-white/60 italic mt-1">&ldquo;{o.review.feedback}&rdquo;</div>}
+          </div>
+        )}
 
-        {/* Items (receipt) */}
+        {/* Order details (receipt) */}
         <div className="rounded-xl bg-black/25 border border-white/[0.05] p-4 flex flex-col gap-2.5 text-sm">
           {o.items.map((i) => (
             <div key={`${i.sku}::${i.flavor ?? ''}`} className="flex justify-between gap-3">
@@ -520,8 +489,29 @@ function OrderCard({
           {Number(o.payment_fee) > 0 && <Line label={`${o.payment_method} Fee`} value={money(Number(o.payment_fee))} />}
           <div className="flex justify-between font-semibold pt-1">
             <span>Total</span>
-            <span className="tabular">{money(Number(o.total))}</span>
+            <span className="tabular text-base">{money(Number(o.total))}</span>
           </div>
+          <div className="flex items-center justify-between gap-3 pt-2.5 mt-0.5 border-t border-white/[0.06] text-xs text-white/50">
+            <span className="font-semibold tabular">Order #{o.order_number}</span>
+            <span className="inline-flex items-center gap-1.5">
+              <PaymentEmblem method={o.payment_method} size={15} />
+              {o.payment_method}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Tracker + how long ago */}
+      <div className="px-4 sm:px-5 pt-1 pb-4">
+        <Tracker o={o} />
+        <div className="flex justify-center mt-1">
+          {isOpen ? (
+            <span className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium tabular ${waitCls}`}>
+              <Icon name="clock" size={11} /> {wait.text}
+            </span>
+          ) : (
+            <span className="text-[11px] text-white/40">{dateTime(o.created_at)}</span>
+          )}
         </div>
       </div>
 
