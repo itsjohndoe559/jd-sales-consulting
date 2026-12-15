@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { money, dateTime } from '@/lib/format';
 import type { Order } from '@/lib/orders';
 import StoreStatusToggle from './StoreStatusToggle';
-import { StatusPill, STATUS_STYLE } from './OrdersClient';
+import { StatusPill } from './OrdersClient';
 import { Icon, LiveDot } from './admin/ui';
 
 /**
@@ -27,28 +27,22 @@ export default function OrderAdminPreview({ initial }: { initial: Order[] | null
   const current = orders.find((o) => o.status === 'on_the_way') ?? orders.find((o) => o.status === 'accepted');
   const focus = current ?? orders.find((o) => o.status === 'new');
   const newCount = orders.filter((o) => o.status === 'new').length;
-  const acceptedCount = orders.filter((o) => o.status === 'accepted').length;
-  const otwCount = orders.filter((o) => o.status === 'on_the_way').length;
   const units = focus?.items.reduce((s, i) => s + i.qty, 0) ?? 0;
 
   return (
     <div className={`panel mb-6 ${newCount > 0 ? 'ring-1 ring-[#ff4d5a]/30' : ''}`} style={{ padding: 0 }}>
       <div className="flex flex-col lg:flex-row">
         {/* Count + store */}
-        <div className="p-5 lg:w-[290px] flex flex-col gap-4 border-b lg:border-b-0 lg:border-r border-white/[0.06]">
+        <div className="p-5 lg:w-[350px] flex flex-col gap-4 border-b lg:border-b-0 lg:border-r border-white/[0.06]">
           <div className="flex items-center gap-2 text-sm text-white/60">
             <LiveDot color={newCount > 0 ? 'bg-[#ff4d5a]' : 'bg-jdgreen'} />
             Live Orders
           </div>
-          <div className="flex items-end gap-3">
+          {/* Count left, store switch right */}
+          <div className="flex items-center justify-between gap-3">
             <div className="text-4xl font-semibold tabular tracking-tight leading-none">{orders.length}</div>
-            <div className="flex gap-1.5 pb-1">
-              <MiniCount n={newCount} status="new" label="New" />
-              <MiniCount n={acceptedCount} status="accepted" label="Accepted" />
-              <MiniCount n={otwCount} status="on_the_way" label="On The Way" />
-            </div>
+            <StoreStatusToggle header />
           </div>
-          <StoreStatusToggle compact />
         </div>
 
         {/* Focus order */}
@@ -106,15 +100,5 @@ export default function OrderAdminPreview({ initial }: { initial: Order[] | null
         </div>
       </div>
     </div>
-  );
-}
-
-function MiniCount({ n, status, label }: { n: number; status: 'new' | 'accepted' | 'on_the_way'; label: string }) {
-  if (!n) return null;
-  return (
-    <span title={label} className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${STATUS_STYLE[status].pill}`}>
-      <span className={`w-1.5 h-1.5 rounded-full ${STATUS_STYLE[status].dot}`} />
-      {n}
-    </span>
   );
 }
