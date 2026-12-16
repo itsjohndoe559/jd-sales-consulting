@@ -11,6 +11,7 @@ import {
 import { money, businessDayRange } from '@/lib/format';
 import PnlChart from '@/components/PnlChart';
 import MarginAnalysis from '@/components/MarginAnalysis';
+import { PageHeader, Panel, PanelHeader, MetricsBar, Metric, Notice } from '@/components/admin/ui';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -73,61 +74,67 @@ export default async function PnlPage({
     (t) => !t.voided && inRange(t.created_at, analysisStart, analysisEnd)
   );
 
+  const periodLabel: Record<(typeof PERIODS)[number], string> = {
+    weekly: 'Weekly',
+    monthly: 'Monthly',
+    ytd: 'YTD',
+  };
+
   return (
-    <div>
-      <h1 className="text-2xl font-bold mb-1">P&amp;L</h1>
-      <p className="text-sm text-slate mb-4">
-        Computed live from transactions and product cost
-      </p>
+    <div className="flex flex-col gap-5">
+      <PageHeader title="P&L" sub="Computed live from transactions and product cost" />
 
-      <div className="flex gap-2 mb-4">
-        {PERIODS.map((p) => (
-          <Link
-            key={p}
-            href={`/pnl?period=${p}`}
-            className={`px-3 py-1.5 rounded-full text-sm capitalize ${
-              period === p ? 'bg-jdred text-white' : 'bg-line/50 text-slate'
-            }`}
-          >
-            {p}
-          </Link>
-        ))}
+      <div className="-mt-2">
+        <div className="inline-flex max-w-full overflow-x-auto no-scrollbar rounded-xl bg-white/[0.04] border border-white/[0.06] p-1 gap-0.5">
+          {PERIODS.map((p) => (
+            <Link
+              key={p}
+              href={`/pnl?period=${p}`}
+              aria-current={period === p ? 'page' : undefined}
+              className={`whitespace-nowrap rounded-lg font-medium transition-all px-3.5 py-1.5 text-[13px] ${
+                period === p
+                  ? 'bg-white text-ink shadow-[0_1px_2px_rgba(0,0,0,.4)]'
+                  : 'text-white/55 hover:text-white hover:bg-white/[0.05]'
+              }`}
+            >
+              {periodLabel[p]}
+            </Link>
+          ))}
+        </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
-        <div className="card p-4">
-          <div className="text-[11px] text-slate uppercase">Revenue</div>
-          <div className="text-2xl font-bold tabular">{money(totalRevenue)}</div>
-        </div>
-        <div className="card p-4">
-          <div className="text-[11px] text-slate uppercase">Profit</div>
-          <div className="text-2xl font-bold tabular">
-            {totalProfit === null ? 'Incomplete' : money(totalProfit)}
-          </div>
-        </div>
-        <div className="card p-4">
-          <div className="text-[11px] text-slate uppercase">Margin</div>
-          <div className="text-2xl font-bold tabular">
-            {totalProfit === null || totalRevenue === 0
+      <MetricsBar cols={3}>
+        <Metric label="Revenue" accent="red" value={money(totalRevenue)} />
+        <Metric
+          label="Profit"
+          accent="green"
+          value={totalProfit === null ? 'Incomplete' : money(totalProfit)}
+        />
+        <Metric
+          label="Margin"
+          accent="blue"
+          value={
+            totalProfit === null || totalRevenue === 0
               ? '—'
-              : `${Math.round((totalProfit / totalRevenue) * 100)}%`}
-          </div>
-        </div>
-      </div>
+              : `${Math.round((totalProfit / totalRevenue) * 100)}%`
+          }
+          className="col-span-2 md:col-span-1"
+        />
+      </MetricsBar>
 
       {incomplete && (
-        <div className="card p-3 mb-6 text-sm border-jdred/30 bg-jdred/5">
+        <Notice tone="red" icon="tag">
           Some periods show incomplete profit because a sold SKU is still
           missing cost.{' '}
-          <Link href="/inventory" className="underline font-medium">
+          <Link href="/inventory" className="underline font-semibold">
             Fill in costs
           </Link>
           .
-        </div>
+        </Notice>
       )}
 
-      <div className="card p-4 mb-6">
-        <div className="text-sm font-bold mb-3">Revenue vs. Profit</div>
+      <Panel>
+        <PanelHeader title="Revenue vs. Profit" icon="trendUp" />
         <PnlChart
           data={buckets.map((b) => ({
             label: b.label,
@@ -135,7 +142,7 @@ export default async function PnlPage({
             profit: b.profit ?? 0,
           }))}
         />
-      </div>
+      </Panel>
 
       <MarginAnalysis transactions={analysisTxns} products={products} />
     </div>
