@@ -6,6 +6,7 @@ import SearchBar from './SearchBar';
 import FilterChips from './FilterChips';
 import InventoryTable from './InventoryTable';
 import { matchScore } from '@/lib/search';
+import { Button, EmptyState, Input, Panel } from './admin/ui';
 import type { Product } from '@/lib/types';
 
 type Row = Product & { onHand: number };
@@ -81,38 +82,51 @@ export default function InventorySearchFilter({ rows, categories }: { rows: Row[
 
   return (
     <div>
-      <div className="card p-4 mb-4 flex flex-col gap-3">
+      <div className="flex flex-col gap-3 mb-4">
         <div className="flex gap-2 flex-wrap">
           <SearchBar value={search} onChange={setSearch} placeholder="Search SKU or name..." />
-          <input
-            type="number"
-            value={minPrice}
-            onChange={(e) => setMinPrice(e.target.value)}
-            placeholder="Min $"
-            className="w-24 border border-line rounded px-3 py-1.5 text-sm"
-          />
-          <input
-            type="number"
-            value={maxPrice}
-            onChange={(e) => setMaxPrice(e.target.value)}
-            placeholder="Max $"
-            className="w-24 border border-line rounded px-3 py-1.5 text-sm"
-          />
+          <div className="flex gap-2">
+            <Input
+              type="number"
+              inputMode="decimal"
+              value={minPrice}
+              onChange={(e) => setMinPrice(e.target.value)}
+              placeholder="Min $"
+              aria-label="Min price"
+              className="!w-24 tabular"
+            />
+            <Input
+              type="number"
+              inputMode="decimal"
+              value={maxPrice}
+              onChange={(e) => setMaxPrice(e.target.value)}
+              placeholder="Max $"
+              aria-label="Max price"
+              className="!w-24 tabular"
+            />
+          </div>
         </div>
-        <div className="flex justify-between items-center gap-3 flex-wrap">
-          <FilterChips options={STOCK_STATUSES} selected={stockStatuses} onToggle={toggleStock} />
-          {activeFilterCount > 0 && (
-            <button onClick={clearAll} className="text-xs text-jdred underline shrink-0">
-              Clear all ({activeFilterCount})
-            </button>
-          )}
+        <div className="flex justify-between items-center gap-3">
+          <div className="min-w-0">
+            <FilterChips options={STOCK_STATUSES} selected={stockStatuses} onToggle={toggleStock} />
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="text-xs text-white/40 tabular whitespace-nowrap">
+              {filtered.length} of {rows.length}
+            </span>
+            {activeFilterCount > 0 && (
+              <Button variant="ghost" size="xs" icon="x" onClick={clearAll}>
+                Clear all ({activeFilterCount})
+              </Button>
+            )}
+          </div>
         </div>
       </div>
 
       {filtered.length === 0 ? (
-        <div className="card p-6 text-sm text-slate italic text-center">
-          No SKUs match these filters.
-        </div>
+        <Panel pad={false}>
+          <EmptyState icon="search" title="No SKUs match these filters." sub="Try a different search or clear the filters." />
+        </Panel>
       ) : (
         <InventoryTable rows={filtered} categories={categories} />
       )}

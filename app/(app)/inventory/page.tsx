@@ -4,6 +4,7 @@ import AddSkuForm from '@/components/AddSkuForm';
 import KpiTile from '@/components/KpiTile';
 import { money } from '@/lib/format';
 import { CATEGORY_NAMES } from '@/lib/orders';
+import { Metric, MetricsBar, PageHeader } from '@/components/admin/ui';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -24,31 +25,31 @@ export default async function InventoryPage() {
 
   return (
     <div>
-      <div className="flex justify-between items-start mb-4 gap-3 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-bold mb-1">Inventory</h1>
-          <p className="text-sm text-slate">{rows.length} SKUs</p>
-        </div>
-        <AddSkuForm />
-      </div>
+      <PageHeader title="Inventory" sub={`${rows.length} SKUs`} right={<AddSkuForm />} />
 
-      <div className="grid grid-cols-2 gap-4 mb-6">
+      <MetricsBar cols={2} className="mb-6">
         <KpiTile
           label="Units On Hand"
           value={`${totalUnits}`}
           sub="across all SKUs"
+          icon="box"
         />
-        <KpiTile
+        <Metric
           label="Inventory Value"
+          icon="wallet"
+          accent="green"
           value={
-            inventoryValue === null
-              ? `Incomplete — ${missingCostInStock.length} in-stock SKUs missing cost`
-              : money(inventoryValue)
+            inventoryValue === null ? (
+              <span className="block text-[15px] md:text-lg leading-snug font-semibold text-[#f7c56a]">
+                {`Incomplete — ${missingCostInStock.length} in-stock SKUs missing cost`}
+              </span>
+            ) : (
+              money(inventoryValue)
+            )
           }
           sub={inventoryValue !== null ? 'at cost' : undefined}
-          accent="green"
         />
-      </div>
+      </MetricsBar>
 
       <InventorySearchFilter rows={rows} categories={CATEGORY_NAMES} />
     </div>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { Button, Field, Icon, Input, Notice, Segmented, Switch, Textarea, inputSmCls } from './admin/ui';
 
 /** Shrinks a phone photo to a web-sized square-friendly JPEG before upload. */
 async function resizeImage(file: File, max = 1000): Promise<Blob> {
@@ -126,120 +127,134 @@ export default function OrderPageForm({
   }
 
   return (
-    <div className="bg-paper rounded p-3 mt-2 flex flex-wrap gap-4 items-start">
-      <div className="w-24 shrink-0">
-        <div className="w-24 h-24 rounded-lg overflow-hidden bg-ink border border-line flex items-center justify-center">
-          {image ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={image} alt={tagValue || name} className="w-full h-full object-cover" />
-          ) : (
-            <span className="text-xs text-slate">No Photo</span>
-          )}
-        </div>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])}
-        />
-        <button
-          onClick={() => fileRef.current?.click()}
-          disabled={busy !== ''}
-          className="text-xs text-jdred underline mt-1.5 block"
-        >
-          {busy === 'photo' ? 'Uploading...' : image ? 'Change Photo' : 'Add Photo'}
-        </button>
-        {image && (
-          <button onClick={removePhoto} disabled={busy !== ''} className="text-xs text-slate underline mt-1 block">
-            Remove
-          </button>
-        )}
+    <div className="rounded-xl bg-black/20 border border-white/[0.06] p-3 md:p-4 mt-3">
+      <div className="text-xs font-semibold text-white/70 mb-3 flex items-center gap-1.5">
+        <Icon name="store" size={13} className="text-white/45" />
+        Order page
       </div>
-      <div className="flex-1 min-w-[180px]">
-        <label className="flex items-center gap-2 mb-3 text-sm cursor-pointer">
-          <input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} />
-          Show On /order
-        </label>
-        <div className="text-xs text-slate mb-1">Order Page Tag</div>
-        <input
-          value={tagValue}
-          onChange={(e) => setTagValue(e.target.value)}
-          placeholder={name}
-          className="w-full border border-line rounded px-2 py-1"
-        />
-        <label className="flex items-center gap-2 mt-2 text-sm cursor-pointer">
-          <input type="checkbox" checked={isDeal} onChange={(e) => setIsDeal(e.target.checked)} />
-          Show Under Deals
-        </label>
-        {isDeal && (
-          <div className="mt-2">
-            <div className="text-xs text-slate mb-1">Old Price (Shown Crossed Out)</div>
-            <input
-              type="number"
-              inputMode="decimal"
-              value={oldPriceValue}
-              onChange={(e) => setOldPriceValue(e.target.value)}
-              placeholder="e.g. 40"
-              className="w-28 border border-line rounded px-2 py-1 tabular"
-            />
+      <div className="flex flex-col md:flex-row gap-4 md:gap-5 items-start">
+        {/* Photo */}
+        <div className="flex md:flex-col items-center md:items-stretch gap-3 shrink-0">
+          <div className="w-24 h-24 rounded-xl overflow-hidden bg-black/30 border border-white/[0.08] flex items-center justify-center shrink-0">
+            {image ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={image} alt={tagValue || name} className="w-full h-full object-cover" />
+            ) : (
+              <span className="flex flex-col items-center gap-1 text-white/30">
+                <Icon name="image" size={20} />
+                <span className="text-[11px]">No Photo</span>
+              </span>
+            )}
           </div>
-        )}
-        <label className="flex items-center gap-2 mt-2 text-sm cursor-pointer">
-          <input type="checkbox" checked={isBundle} onChange={(e) => setIsBundle(e.target.checked)} />
-          2 For Bundle
-        </label>
-        {isBundle && (
-          <div className="mt-2">
-            <div className="text-xs text-slate mb-1">Bundle Price (For 2)</div>
-            <input
-              type="number"
-              inputMode="decimal"
-              value={bundleValue}
-              onChange={(e) => setBundleValue(e.target.value)}
-              placeholder="e.g. 40"
-              className="w-28 border border-line rounded px-2 py-1 tabular"
-            />
-          </div>
-        )}
-        <div className="mt-3">
-          <div className="text-xs text-slate mb-1">Category</div>
-          <select
-            value={cat ?? ''}
-            onChange={(e) => setCat(e.target.value ? Number(e.target.value) : null)}
-            className="border border-line rounded px-2 py-1 text-sm"
-          >
-            <option value="">None</option>
-            {categories.map((n, i) => (
-              <option key={i} value={i + 1}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="mt-3">
-          <div className="text-xs text-slate mb-1">Flavors (One Per Line)</div>
-          <textarea
-            value={flavorText}
-            onChange={(e) => setFlavorText(e.target.value)}
-            rows={4}
-            placeholder={'Black\nWhite\nRed'}
-            className="w-full border border-line rounded px-2 py-1 text-sm"
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])}
           />
+          <div className="flex flex-col gap-1.5 md:w-24">
+            <Button
+              size="sm"
+              variant="secondary"
+              icon="upload"
+              onClick={() => fileRef.current?.click()}
+              disabled={busy !== ''}
+              className="h-9"
+            >
+              {busy === 'photo' ? 'Uploading...' : image ? 'Change Photo' : 'Add Photo'}
+            </Button>
+            {image && (
+              <Button size="sm" variant="danger" icon="trash" onClick={removePhoto} disabled={busy !== ''} className="h-9">
+                Remove
+              </Button>
+            )}
+          </div>
         </div>
-        <div className="flex gap-2 mt-3">
-          <button
-            onClick={saveTag}
-            disabled={busy !== ''}
-            className="bg-jdred text-white rounded px-3 py-1.5 text-sm"
-          >
-            {busy === 'tag' ? 'Saving...' : 'Save'}
-          </button>
-          <button onClick={onDone} className="text-sm text-slate px-2">
-            Close
-          </button>
+
+        {/* Details */}
+        <div className="flex-1 min-w-0 w-full flex flex-col gap-3.5">
+          <div className="rounded-xl border border-white/[0.06] divide-y divide-white/[0.06]">
+            <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+              <span className="text-sm">Show On /order</span>
+              <Switch on={shown} onChange={() => setShown((v) => !v)} label="Show On /order" />
+            </div>
+            <div className="px-3.5 py-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm">Show Under Deals</span>
+                <Switch on={isDeal} onChange={() => setIsDeal((v) => !v)} label="Show Under Deals" />
+              </div>
+              {isDeal && (
+                <Field label="Old Price (Shown Crossed Out)" className="mt-2.5">
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    value={oldPriceValue}
+                    onChange={(e) => setOldPriceValue(e.target.value)}
+                    placeholder="e.g. 40"
+                    className={`${inputSmCls} w-32 tabular`}
+                  />
+                </Field>
+              )}
+            </div>
+            <div className="px-3.5 py-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm">2 For Bundle</span>
+                <Switch on={isBundle} onChange={() => setIsBundle((v) => !v)} label="2 For Bundle" />
+              </div>
+              {isBundle && (
+                <Field label="Bundle Price (For 2)" className="mt-2.5">
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    value={bundleValue}
+                    onChange={(e) => setBundleValue(e.target.value)}
+                    placeholder="e.g. 40"
+                    className={`${inputSmCls} w-32 tabular`}
+                  />
+                </Field>
+              )}
+            </div>
+          </div>
+
+          <Field label="Order Page Tag">
+            <Input value={tagValue} onChange={(e) => setTagValue(e.target.value)} placeholder={name} />
+          </Field>
+
+          <div className="flex flex-col gap-1.5 min-w-0">
+            <span className="text-xs font-medium text-white/50">Category</span>
+            <Segmented
+              size="sm"
+              value={cat == null ? '' : String(cat)}
+              onChange={(k) => setCat(k ? Number(k) : null)}
+              options={[{ key: '', label: 'None' }, ...categories.map((n, i) => ({ key: String(i + 1), label: n }))]}
+            />
+          </div>
+
+          <Field label="Flavors (One Per Line)">
+            <Textarea
+              value={flavorText}
+              onChange={(e) => setFlavorText(e.target.value)}
+              rows={4}
+              placeholder={'Black\nWhite\nRed'}
+            />
+          </Field>
+
+          {err && (
+            <Notice tone="red" icon="alert">
+              {err}
+            </Notice>
+          )}
+
+          <div className="flex gap-2">
+            <Button variant="primary" size="sm" onClick={saveTag} disabled={busy !== ''} className="h-9">
+              {busy === 'tag' ? 'Saving...' : 'Save'}
+            </Button>
+            <Button variant="ghost" size="sm" onClick={onDone} className="h-9">
+              Close
+            </Button>
+          </div>
         </div>
-        {err && <div className="text-xs text-jdred mt-2">{err}</div>}
       </div>
     </div>
   );
