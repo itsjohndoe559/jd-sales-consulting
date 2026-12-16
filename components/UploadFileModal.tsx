@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { FileCategory } from '@/lib/types';
+import { Button, Chip, Field, Icon, Input, Modal, Notice } from './admin/ui';
 
 const CATEGORIES: FileCategory[] = ['Paperwork', 'Invoice', 'Receipt', 'Bank Info', 'Other'];
 
@@ -59,82 +60,95 @@ export default function UploadFileModal() {
     }
   }
 
-  if (!open) {
-    return (
-      <button
-        onClick={() => setOpen(true)}
-        className="bg-jdred text-white rounded px-4 py-2 text-sm font-medium"
-      >
-        + Upload File
-      </button>
-    );
+  function close() {
+    reset();
+    setOpen(false);
   }
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div className="card w-full max-w-md max-h-[90vh] overflow-y-auto p-6">
-        <div className="flex justify-between items-center mb-4">
-          <h2 className="text-lg font-bold">Upload File</h2>
-          <button
-            onClick={() => {
-              reset();
-              setOpen(false);
-            }}
-            className="text-slate"
-          >
-            ✕
-          </button>
-        </div>
+    <>
+      <Button variant="primary" icon="upload" onClick={() => setOpen(true)}>
+        Upload File
+      </Button>
 
-        <div className="flex flex-col gap-3">
-          <div>
-            <div className="text-xs text-slate mb-1">File (PDF or image)</div>
-            <input
-              type="file"
-              accept="application/pdf,image/*"
-              onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
-              className="w-full text-sm"
-            />
-          </div>
-
-          <div>
-            <div className="text-xs text-slate mb-1">Name</div>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Operating Agreement"
-              className="w-full border border-line rounded px-3 py-2 text-sm"
-            />
-          </div>
-
-          <div>
-            <div className="text-xs text-slate mb-1">Type</div>
-            <div className="flex flex-wrap gap-2">
-              {CATEGORIES.map((c) => (
-                <button
-                  key={c}
-                  onClick={() => setCategory(c)}
-                  className={`px-3 py-1.5 rounded-full text-sm ${
-                    category === c ? 'bg-jdred text-white' : 'bg-line/50 text-slate'
+      {open && (
+        <Modal
+          onClose={close}
+          title="Upload File"
+          sub="PDF or image, stored privately"
+          icon="upload"
+          size="md"
+          footer={
+            <>
+              <Button variant="secondary" onClick={close} className="flex-1">
+                Cancel
+              </Button>
+              <Button variant="primary" onClick={submit} disabled={uploading} className="flex-1">
+                {uploading ? 'Uploading...' : 'Upload'}
+              </Button>
+            </>
+          }
+        >
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-white/50">File (PDF or image)</span>
+              <label
+                className={`relative flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-6 text-center cursor-pointer transition-colors ${
+                  file
+                    ? 'border-jdgreen/40 bg-jdgreen/[0.06]'
+                    : 'border-white/15 bg-black/20 hover:border-white/30 hover:bg-white/[0.03]'
+                }`}
+              >
+                <span
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                    file ? 'bg-jdgreen/15 text-[#3ddc97]' : 'bg-white/[0.06] text-white/60'
                   }`}
                 >
-                  {c}
-                </button>
-              ))}
+                  <Icon name={file ? 'checkCircle' : 'upload'} size={18} />
+                </span>
+                {file ? (
+                  <>
+                    <span className="text-sm font-medium break-all max-w-full">{file.name}</span>
+                    <span className="text-xs text-white/45">Tap to choose a different file</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-sm font-medium">Choose a file</span>
+                    <span className="text-xs text-white/45">PDF or image</span>
+                  </>
+                )}
+                <input
+                  type="file"
+                  accept="application/pdf,image/*"
+                  onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
+                  className="sr-only"
+                />
+              </label>
             </div>
+
+            <Field label="Name">
+              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Operating Agreement" />
+            </Field>
+
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-white/50">Type</span>
+              <div className="flex flex-wrap gap-2">
+                {CATEGORIES.map((c) => (
+                  <Chip key={c} active={category === c} onClick={() => setCategory(c)}>
+                    {c}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+
+            {error && (
+              <Notice tone="red" icon="alert">
+                {error}
+              </Notice>
+            )}
           </div>
-
-          {error && <div className="text-jdred text-sm">{error}</div>}
-
-          <button
-            onClick={submit}
-            disabled={uploading}
-            className="bg-jdred text-white rounded py-2.5 font-medium disabled:opacity-50 mt-1"
-          >
-            {uploading ? 'Uploading...' : 'Upload'}
-          </button>
-        </div>
-      </div>
-    </div>
+        </Modal>
+      )}
+    </>
   );
 }

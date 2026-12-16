@@ -3,6 +3,24 @@
 import { useEffect, useState } from 'react';
 import { money, todayInBusinessTz } from '@/lib/format';
 import KpiTile from './KpiTile';
+import {
+  Button,
+  Chip,
+  EmptyState,
+  Field,
+  Icon,
+  IconButton,
+  Input,
+  MetricsBar,
+  Modal,
+  Notice,
+  PageHeader,
+  Panel,
+  PanelHeader,
+  Segmented,
+  StatPill,
+  type Tone,
+} from './admin/ui';
 import type { Deduction, DeductionCategory, DeductionType } from '@/lib/types';
 
 const CATEGORIES: DeductionCategory[] = [
@@ -18,10 +36,10 @@ const MONTH_NAMES = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
-function categoryBadgeClass(c: string) {
-  if (c === 'Gas') return 'bg-jdred/10 text-jdred';
-  if (c === 'Equipment') return 'bg-jdgreen/10 text-jdgreen';
-  return 'bg-line/50 text-slate';
+function categoryTone(c: string): Tone {
+  if (c === 'Gas') return 'red';
+  if (c === 'Equipment') return 'green';
+  return 'gray';
 }
 
 type GetResponse = {
@@ -98,147 +116,114 @@ function AddDeductionModal({
     }
   }
 
-  if (!open) {
-    return (
-      <button
-        onClick={() => setOpen(true)}
-        className="bg-jdred text-white rounded px-4 py-2 text-sm font-medium"
-      >
-        + Add Deduction
-      </button>
-    );
+  function close() {
+    reset();
+    setOpen(false);
   }
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div className="card w-full max-w-md max-h-[90vh] overflow-y-auto p-6">
-        <div className="flex justify-between items-center mb-4">
-          <h2 className="text-lg font-bold">Add Deduction</h2>
-          <button
-            onClick={() => {
-              reset();
-              setOpen(false);
-            }}
-            className="text-slate"
-          >
-            ✕
-          </button>
-        </div>
+    <>
+      <Button variant="primary" icon="plus" onClick={() => setOpen(true)}>
+        Add Deduction
+      </Button>
 
-        <div className="flex flex-col gap-3">
-          <div>
-            <div className="text-xs text-slate mb-1">Name</div>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Business Phone"
-              className="w-full border border-line rounded px-3 py-2 text-sm"
-            />
-          </div>
-
-          <div>
-            <div className="text-xs text-slate mb-1">Amount</div>
-            <input
-              type="number"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="0.00"
-              className="w-full border border-line rounded px-3 py-2 text-sm"
-            />
-          </div>
-
-          <div>
-            <div className="text-xs text-slate mb-1">Category</div>
-            <div className="flex flex-wrap gap-2">
-              {CATEGORIES.map((c) => (
-                <button
-                  key={c}
-                  onClick={() => setCategory(c)}
-                  className={`px-3 py-1.5 rounded-full text-sm ${
-                    category === c ? 'bg-jdred text-white' : 'bg-line/50 text-slate'
-                  }`}
-                >
-                  {c}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <div className="text-xs text-slate mb-1">Type</div>
-            <div className="flex gap-2">
-              {(['one-time', 'recurring'] as DeductionType[]).map((t) => (
-                <button
-                  key={t}
-                  onClick={() => setType(t)}
-                  className={`px-3 py-1.5 rounded-full text-sm ${
-                    type === t ? 'bg-jdred text-white' : 'bg-line/50 text-slate'
-                  }`}
-                >
-                  {t === 'one-time' ? 'One-Time' : 'Recurring'}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {type === 'recurring' ? (
+      {open && (
+        <Modal
+          onClose={close}
+          title="Add Deduction"
+          sub={`${MONTH_NAMES[month - 1]} ${year}`}
+          icon="receipt"
+          size="md"
+          footer={
             <>
-              <div className="flex gap-2">
-                <div className="flex-1">
-                  <div className="text-xs text-slate mb-1">Day of month</div>
-                  <input
-                    type="number"
-                    min={1}
-                    max={31}
-                    value={dayOfMonth}
-                    onChange={(e) => setDayOfMonth(e.target.value)}
-                    className="w-full border border-line rounded px-3 py-2 text-sm"
-                  />
-                </div>
-                <div className="flex-1">
-                  <div className="text-xs text-slate mb-1">Start date</div>
-                  <input
-                    type="date"
-                    value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
-                    className="w-full border border-line rounded px-3 py-2 text-sm"
-                  />
-                </div>
-              </div>
-              <div>
-                <div className="text-xs text-slate mb-1">End date (optional)</div>
-                <input
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="w-full border border-line rounded px-3 py-2 text-sm"
+              <Button variant="secondary" onClick={close} className="flex-1">
+                Cancel
+              </Button>
+              <Button variant="primary" onClick={submit} disabled={saving} className="flex-1">
+                {saving ? 'Adding...' : 'Add Deduction'}
+              </Button>
+            </>
+          }
+        >
+          <div className="flex flex-col gap-4">
+            <Field label="Name">
+              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Business Phone" />
+            </Field>
+
+            <Field label="Amount">
+              <div className="relative">
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-white/35 pointer-events-none">$</span>
+                <Input
+                  type="number"
+                  inputMode="decimal"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  placeholder="0.00"
+                  className="pl-7 tabular"
                 />
               </div>
-            </>
-          ) : (
-            <div>
-              <div className="text-xs text-slate mb-1">Date</div>
-              <input
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="w-full border border-line rounded px-3 py-2 text-sm"
-              />
+            </Field>
+
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-white/50">Category</span>
+              <div className="flex flex-wrap gap-2">
+                {CATEGORIES.map((c) => (
+                  <Chip key={c} active={category === c} onClick={() => setCategory(c)}>
+                    {c}
+                  </Chip>
+                ))}
+              </div>
             </div>
-          )}
 
-          {error && <div className="text-jdred text-sm">{error}</div>}
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-white/50">Type</span>
+              <div>
+                <Segmented<DeductionType>
+                  options={[
+                    { key: 'one-time', label: 'One-Time' },
+                    { key: 'recurring', label: 'Recurring' },
+                  ]}
+                  value={type}
+                  onChange={setType}
+                />
+              </div>
+            </div>
 
-          <button
-            onClick={submit}
-            disabled={saving}
-            className="bg-jdred text-white rounded py-2.5 font-medium disabled:opacity-50 mt-1"
-          >
-            {saving ? 'Adding...' : 'Add Deduction'}
-          </button>
-        </div>
-      </div>
-    </div>
+            {type === 'recurring' ? (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Day of month">
+                    <Input
+                      type="number"
+                      min={1}
+                      max={31}
+                      value={dayOfMonth}
+                      onChange={(e) => setDayOfMonth(e.target.value)}
+                    />
+                  </Field>
+                  <Field label="Start date">
+                    <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+                  </Field>
+                </div>
+                <Field label="End date (optional)">
+                  <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+                </Field>
+              </>
+            ) : (
+              <Field label="Date">
+                <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+              </Field>
+            )}
+
+            {error && (
+              <Notice tone="red" icon="alert">
+                {error}
+              </Notice>
+            )}
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }
 
@@ -294,80 +279,106 @@ export default function DeductionsTracker() {
 
   return (
     <div>
-      <div className="flex justify-between items-start mb-4 gap-3 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-bold mb-1">Deductions</h1>
-          <p className="text-sm text-slate">
-            Recurring charges, one-time deductions, and COGS by month
-          </p>
-        </div>
-        <AddDeductionModal year={year} month={month} onAdded={load} />
-      </div>
+      <PageHeader
+        title="Deductions"
+        sub="Recurring charges, one-time deductions, and COGS by month"
+        right={<AddDeductionModal year={year} month={month} onAdded={load} />}
+      />
 
-      <div className="flex items-center justify-center gap-4 mb-6">
-        <button onClick={prevMonth} className="text-lg px-2 text-slate hover:text-white">
-          ←
-        </button>
-        <div className="text-lg font-bold w-48 text-center">
+      <div className="mb-4 inline-flex items-center gap-1 rounded-xl border border-white/[0.06] bg-white/[0.03] p-1">
+        <IconButton icon="chevronLeft" label="Previous month" onClick={prevMonth} size={36} />
+        <div className="min-w-[150px] px-2 text-center text-sm font-semibold tabular">
           {MONTH_NAMES[month - 1]} {year}
         </div>
-        <button onClick={nextMonth} className="text-lg px-2 text-slate hover:text-white">
-          →
-        </button>
+        <IconButton icon="chevronRight" label="Next month" onClick={nextMonth} size={36} />
       </div>
 
       {loading || !data ? (
-        <div className="text-sm text-slate italic text-center py-6">Loading...</div>
+        <div className="flex flex-col gap-4" aria-busy="true">
+          <div className="panel overflow-hidden">
+            <div className="grid grid-cols-2 lg:grid-cols-4 -ml-px -mt-px">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="p-4 md:p-5 border-l border-t border-white/[0.06]">
+                  <div className="h-3 w-20 rounded bg-white/[0.06] animate-pulse" />
+                  <div className="h-6 w-24 rounded bg-white/[0.08] animate-pulse mt-2.5" />
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="panel px-5 py-2">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="flex items-center justify-between gap-3 py-3.5 border-b border-white/[0.05] last:border-0">
+                <div className="flex flex-col gap-2">
+                  <div className="h-3.5 w-36 rounded bg-white/[0.07] animate-pulse" />
+                  <div className="h-3 w-24 rounded bg-white/[0.05] animate-pulse" />
+                </div>
+                <div className="h-4 w-16 rounded bg-white/[0.07] animate-pulse" />
+              </div>
+            ))}
+            <span className="sr-only">Loading...</span>
+          </div>
+        </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+          <MetricsBar cols={4} className="mb-4">
             <KpiTile label="Recurring Charges" value={money(data.totals.recurring)} />
             <KpiTile label="One-Time Deductions" value={money(data.totals.oneTime)} />
             <KpiTile label="Cost of Goods" value={money(data.totals.cogs)} />
-            <KpiTile
-              label="Total Deductions"
-              value={money(data.totals.total)}
-              accent="red"
-            />
-          </div>
+            <KpiTile label="Total Deductions" value={money(data.totals.total)} accent="red" />
+          </MetricsBar>
 
-          <div className="card p-4">
-            {all.length === 0 && (
-              <div className="text-sm text-slate italic py-6 text-center">
-                No deductions logged for this month.
+          <Panel pad={false}>
+            <div className="px-5 pt-5">
+              <PanelHeader
+                title="This month"
+                icon="receipt"
+                sub={`${all.length} ${all.length === 1 ? 'deduction' : 'deductions'} · ${MONTH_NAMES[month - 1]} ${year}`}
+                className="mb-2"
+              />
+            </div>
+            {all.length === 0 ? (
+              <EmptyState icon="receipt" title="No deductions logged for this month." />
+            ) : (
+              <div className="pb-1">
+                {all.map((d) => (
+                  <div
+                    key={d.id}
+                    className="flex items-center justify-between gap-3 px-5 py-3 border-t border-white/[0.05] hover:bg-white/[0.025] transition-colors"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="hidden sm:flex w-9 h-9 rounded-xl bg-white/[0.05] border border-white/[0.06] items-center justify-center text-white/60 shrink-0">
+                        <Icon name={d.type === 'recurring' ? 'repeat' : 'receipt'} size={15} />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-sm font-medium truncate">{d.name}</div>
+                        <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                          <StatPill tone={categoryTone(d.category)} dot={false}>
+                            {d.category}
+                          </StatPill>
+                          {d.type === 'recurring' ? (
+                            <StatPill tone="blue">Recurring (Day {d.day_of_month})</StatPill>
+                          ) : (
+                            <span className="text-xs text-white/45">One-Time · {d.start_date}</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-sm font-semibold tabular mr-1">{money(d.amount)}</span>
+                      <IconButton
+                        icon="trash"
+                        label="Delete"
+                        tone="danger"
+                        size={36}
+                        onClick={() => remove(d.id)}
+                        disabled={deletingId === d.id}
+                      />
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
-            {all.map((d) => (
-              <div
-                key={d.id}
-                className="flex items-center justify-between gap-3 py-3 border-b border-line last:border-0 text-sm"
-              >
-                <div className="min-w-0">
-                  <div className="font-medium truncate">{d.name}</div>
-                  <div className="text-xs text-slate flex gap-2 flex-wrap mt-1">
-                    <span className={`px-2 py-0.5 rounded-full ${categoryBadgeClass(d.category)}`}>
-                      {d.category}
-                    </span>
-                    <span>
-                      {d.type === 'recurring'
-                        ? `Recurring (Day ${d.day_of_month})`
-                        : `One-Time · ${d.start_date}`}
-                    </span>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3 shrink-0">
-                  <span className="tabular font-medium">{money(d.amount)}</span>
-                  <button
-                    onClick={() => remove(d.id)}
-                    disabled={deletingId === d.id}
-                    className="text-xs text-slate hover:text-jdred underline"
-                  >
-                    Delete
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+          </Panel>
         </>
       )}
     </div>
