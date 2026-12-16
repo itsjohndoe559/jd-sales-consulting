@@ -12,14 +12,35 @@ import {
   type LedgerEntry,
 } from '@/lib/financials';
 import AccountManager from './AccountManager';
+import {
+  Button,
+  Chip,
+  EmptyState,
+  Field,
+  Icon,
+  IconButton,
+  Input,
+  Menu,
+  MenuItem,
+  Modal,
+  Notice,
+  PageHeader,
+  Panel,
+  PanelHeader,
+  SearchInput,
+  Select,
+  Textarea,
+  tableCls,
+  tdCls,
+  thCls,
+  trCls,
+} from '@/components/admin/ui';
 
 function AccountChip({ account, color }: { account: LedgerAccount; color: string }) {
   return (
-    <span
-      className="inline-block px-2.5 py-0.5 rounded-full text-xs font-medium text-ink whitespace-nowrap"
-      style={{ background: color }}
-    >
-      {account}
+    <span className="inline-flex items-center gap-2 min-w-0 text-sm">
+      <span className="w-2 h-2 rounded-full shrink-0" style={{ background: color }} />
+      <span className="truncate text-white/80">{account}</span>
     </span>
   );
 }
@@ -33,8 +54,6 @@ function toIsoDate(s: string) {
   const y = m[3].length === 2 ? `20${m[3]}` : m[3];
   return `${y}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
 }
-
-const inputCls = 'bg-paper border border-line rounded px-2 py-1.5 text-sm';
 
 export default function LedgerClient({
   entries,
@@ -139,206 +158,264 @@ export default function LedgerClient({
     .filter((r) => !search || r.reference.toLowerCase().includes(search.toLowerCase()));
   const ordered = newestFirst ? [...visible].reverse() : visible;
 
+  const moveUp = (id: string) => call(`/api/financials/ledger/${id}`, 'PATCH', { move: newestFirst ? 'down' : 'up' });
+  const moveDown = (id: string) => call(`/api/financials/ledger/${id}`, 'PATCH', { move: newestFirst ? 'up' : 'down' });
+  const startEdit = (r: (typeof rows)[number]) => {
+    setEditId(r.id);
+    setEdit({ account: r.account, reference: r.reference, amount: String(r.amount), entry_date: r.entry_date });
+  };
+  const remove = (r: (typeof rows)[number]) => {
+    if (confirm(`Delete "${r.reference}" (${money(r.amount)}) from ${r.account}?`))
+      call(`/api/financials/ledger/${r.id}`, 'DELETE');
+  };
+  const flagged = (ref: string) => ref.trim().startsWith('?');
+
   return (
     <div className="space-y-5">
-      <div className="flex justify-between items-end gap-3 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-bold">Ledger</h1>
-          <div className="text-sm text-slate">{entries.length} entries</div>
-        </div>
-        <div className="flex gap-4">
-          <button onClick={() => setShowAccounts((s) => !s)} className="text-xs text-slate hover:text-white underline">
-            {showAccounts ? 'Close accounts' : 'Manage accounts'}
-          </button>
-          <button onClick={() => setShowImport((s) => !s)} className="text-xs text-slate hover:text-white underline">
-            {showImport ? 'Close import' : 'Import from sheet'}
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Ledger"
+        sub={<span className="tabular">{entries.length} entries</span>}
+        right={
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" icon={showAccounts ? 'x' : 'layers'} onClick={() => setShowAccounts((s) => !s)}>
+              {showAccounts ? 'Close accounts' : 'Manage accounts'}
+            </Button>
+            <Button size="sm" icon={showImport ? 'x' : 'upload'} onClick={() => setShowImport((s) => !s)}>
+              {showImport ? 'Close import' : 'Import from sheet'}
+            </Button>
+          </div>
+        }
+      />
 
       {loadError && (
-        <div className="card p-4 text-sm">
+        <Notice tone="red" icon="alert">
           Couldn&apos;t load the ledger ({loadError}). If this is the first time, run{' '}
-          <code className="text-jdred">supabase/financials.sql</code> in the Supabase SQL Editor.
-        </div>
+          <code className="font-mono text-white/90">supabase/financials.sql</code> in the Supabase SQL Editor.
+        </Notice>
       )}
 
       {showAccounts && <AccountManager accounts={accounts} entries={entries} />}
 
       {showImport && (
-        <div className="card p-4 space-y-3">
-          <div className="text-sm">
-            In the sheet&apos;s Ledger tab, select the rows (account through date), copy, and paste here.
-          </div>
-          <textarea
+        <Panel>
+          <PanelHeader
+            title="Import from sheet"
+            icon="upload"
+            sub={<>In the sheet&apos;s Ledger tab, select the rows (account through date), copy, and paste here.</>}
+          />
+          <Textarea
             value={pasted}
             onChange={(e) => setPasted(e.target.value)}
             rows={6}
-            className={`${inputCls} w-full font-mono text-xs`}
+            className="font-mono text-xs"
             placeholder={'Tucoemas Checking\tinitial deposit\t$1.00\t09/04/26'}
           />
-          <div className="flex items-center gap-3">
-            <button
-              disabled={busy || parsedImport.length === 0}
-              onClick={runImport}
-              className="bg-jdgreen text-white rounded px-4 py-1.5 text-sm disabled:opacity-40"
-            >
+          <div className="flex flex-wrap items-center gap-3 mt-3">
+            <Button variant="success" icon="check" disabled={busy || parsedImport.length === 0} onClick={runImport}>
               Import {parsedImport.length} rows
-            </button>
-            <span className="text-xs text-slate">Rows are added after anything already on the same date.</span>
+            </Button>
+            <span className="text-xs text-white/45">Rows are added after anything already on the same date.</span>
           </div>
-        </div>
+        </Panel>
       )}
 
       {/* Add entry */}
-      <div className="card p-4">
-        <div className="grid grid-cols-2 md:grid-cols-[auto_1fr_auto_auto_auto] gap-2 items-center">
-          <select
-            value={account}
-            onChange={(e) => setAccount(e.target.value as LedgerAccount)}
-            className={`${inputCls} col-span-2 md:col-span-1`}
-            style={{ borderColor: colorOf(account) }}
-          >
-            {activeNames.map((a) => (
-              <option key={a} value={a}>{a}</option>
-            ))}
-          </select>
-          <input
-            value={reference}
-            onChange={(e) => setReference(e.target.value)}
-            placeholder="Reference (e.g. cash sales wk 8)"
-            className={`${inputCls} col-span-2 md:col-span-1`}
-          />
-          <input
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            placeholder="Amount (-50.00 for out)"
-            inputMode="decimal"
-            className={`${inputCls} md:w-40`}
-          />
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} />
-          <button
-            disabled={busy}
-            onClick={add}
-            className="bg-jdred text-white rounded px-4 py-1.5 text-sm col-span-2 md:col-span-1 disabled:opacity-40"
-          >
-            Add
-          </button>
-        </div>
-        {error && <div className="text-jdred text-sm mt-2">{error}</div>}
-      </div>
-
-      {/* Controls */}
-      <div className="flex flex-wrap gap-2 items-center">
-        {['All', ...chipNames].map((a) => (
-          <button
-            key={a}
-            onClick={() => setFilter(a)}
-            className={`px-3 py-1 rounded-full text-xs border ${
-              filter === a ? 'text-ink font-medium' : 'border-line text-slate'
-            }`}
-            style={
-              filter === a
-                ? { background: a === 'All' ? '#EDEEF0' : colorOf(a), borderColor: 'transparent' }
-                : undefined
+      <Panel>
+        <div className="grid grid-cols-2 md:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_10rem_10rem_auto] gap-3 items-end">
+          <Field
+            className="col-span-2 md:col-span-1"
+            label={
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full" style={{ background: colorOf(account) }} />
+                Account
+              </span>
             }
           >
-            {a}
-          </button>
-        ))}
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search reference"
-          className={`${inputCls} py-1 text-xs md:ml-auto`}
-        />
-        <button onClick={() => setNewestFirst((s) => !s)} className="text-xs text-slate hover:text-white border border-line rounded px-2 py-1">
-          {newestFirst ? 'Newest first' : 'Oldest first'}
-        </button>
+            <Select value={account} onChange={(e) => setAccount(e.target.value as LedgerAccount)}>
+              {activeNames.map((a) => (
+                <option key={a} value={a}>{a}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Reference" className="col-span-2 md:col-span-1">
+            <Input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Reference (e.g. cash sales wk 8)" />
+          </Field>
+          <Field label="Amount">
+            <Input
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="Amount (-50.00 for out)"
+              inputMode="decimal"
+              className="tabular"
+            />
+          </Field>
+          <Field label="Date">
+            <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          </Field>
+          <Button variant="primary" icon="plus" disabled={busy} onClick={add} className="col-span-2 md:col-span-1">
+            Add
+          </Button>
+        </div>
+        {error && !editId && (
+          <Notice tone="red" icon="alert" className="mt-3">
+            {error}
+          </Notice>
+        )}
+      </Panel>
+
+      {/* Controls */}
+      <div className="flex flex-col md:flex-row md:items-center gap-3">
+        <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 md:mx-0 md:px-0 md:flex-wrap md:flex-1">
+          {['All', ...chipNames].map((a) => (
+            <Chip key={a} active={filter === a} onClick={() => setFilter(a)} dot={a === 'All' ? undefined : colorOf(a)}>
+              {a}
+            </Chip>
+          ))}
+        </div>
+        <div className="flex gap-2 items-center">
+          <SearchInput value={search} onChange={setSearch} placeholder="Search reference" className="flex-1 md:w-60" />
+          <Button size="md" icon={newestFirst ? 'chevronDown' : 'chevronUp'} onClick={() => setNewestFirst((s) => !s)}>
+            {newestFirst ? 'Newest first' : 'Oldest first'}
+          </Button>
+        </div>
       </div>
 
-      {/* Table */}
-      <div className="card overflow-x-auto">
-        <table className="w-full text-sm tabular whitespace-nowrap">
-          <thead>
-            <tr className="text-[11px] uppercase tracking-wide text-slate border-b border-line">
-              <th className="text-left p-3">Account</th>
-              <th className="text-left p-3">Reference</th>
-              <th className="text-right p-3">Amount</th>
-              <th className="text-right p-3">Date</th>
-              <th className="text-right p-3">Balance</th>
-              <th className="p-3"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {ordered.map((r) =>
-              editId === r.id ? (
-                <tr key={r.id} className="border-b border-line bg-white/5">
-                  <td className="p-2">
-                    <select value={edit.account} onChange={(e) => setEdit({ ...edit, account: e.target.value })} className={inputCls}>
-                      {allNames.map((a) => (
-                        <option key={a} value={a}>{a}</option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="p-2">
-                    <input value={edit.reference} onChange={(e) => setEdit({ ...edit, reference: e.target.value })} className={`${inputCls} w-full min-w-[200px]`} />
-                  </td>
-                  <td className="p-2">
-                    <input value={edit.amount} onChange={(e) => setEdit({ ...edit, amount: e.target.value })} className={`${inputCls} w-28 text-right`} />
-                  </td>
-                  <td className="p-2">
-                    <input type="date" value={edit.entry_date} onChange={(e) => setEdit({ ...edit, entry_date: e.target.value })} className={inputCls} />
-                  </td>
-                  <td className="p-2"></td>
-                  <td className="p-2 text-right">
-                    <button disabled={busy} onClick={saveEdit} className="text-jdgreen text-xs mr-3">Save</button>
-                    <button onClick={() => setEditId(null)} className="text-slate text-xs">Cancel</button>
-                  </td>
-                </tr>
-              ) : (
-                <tr key={r.id} className="border-b border-line last:border-0 hover:bg-white/5 group">
-                  <td className="p-3"><AccountChip account={r.account} color={colorOf(r.account)} /></td>
-                  <td className={`p-3 ${r.reference.trim().startsWith('?') ? 'text-jdred font-medium' : ''}`}>{r.reference}</td>
-                  <td className={`p-3 text-right ${r.amount < 0 ? 'text-jdred' : 'text-jdgreen'}`}>{money(r.amount)}</td>
-                  <td className="p-3 text-right">{mdy(r.entry_date)}</td>
-                  <td className="p-3 text-right font-semibold">{money(r.balance)}</td>
-                  <td className="p-3 text-right text-xs text-slate">
-                    <span className="opacity-60 group-hover:opacity-100">
-                      <button disabled={busy} title="Move up within the day" onClick={() => call(`/api/financials/ledger/${r.id}`, 'PATCH', { move: newestFirst ? 'down' : 'up' })} className="px-1 hover:text-white">↑</button>
-                      <button disabled={busy} title="Move down within the day" onClick={() => call(`/api/financials/ledger/${r.id}`, 'PATCH', { move: newestFirst ? 'up' : 'down' })} className="px-1 hover:text-white">↓</button>
-                      <button
-                        onClick={() => {
-                          setEditId(r.id);
-                          setEdit({ account: r.account, reference: r.reference, amount: String(r.amount), entry_date: r.entry_date });
-                        }}
-                        className="px-2 hover:text-white"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        disabled={busy}
-                        onClick={() => {
-                          if (confirm(`Delete "${r.reference}" (${money(r.amount)}) from ${r.account}?`))
-                            call(`/api/financials/ledger/${r.id}`, 'DELETE');
-                        }}
-                        className="px-1 hover:text-jdred"
-                      >
-                        Delete
-                      </button>
-                    </span>
-                  </td>
-                </tr>
-              )
-            )}
-            {ordered.length === 0 && (
-              <tr>
-                <td colSpan={6} className="p-6 text-center text-slate">No entries.</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      {/* Entries (no overflow-hidden: the phone row menu must not be clipped) */}
+      <Panel pad={false}>
+        {ordered.length === 0 ? (
+          <EmptyState icon="inbox" title="No entries." />
+        ) : (
+          <>
+            {/* Desktop table */}
+            <div className="hidden md:block overflow-hidden rounded-2xl">
+              <table className={`${tableCls} tabular`}>
+                <thead>
+                  <tr>
+                    <th className={thCls}>Account</th>
+                    <th className={thCls}>Reference</th>
+                    <th className={`${thCls} !text-right`}>Amount</th>
+                    <th className={`${thCls} !text-right`}>Date</th>
+                    <th className={`${thCls} !text-right`}>Balance</th>
+                    <th className={thCls}></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ordered.map((r) => (
+                    <tr key={r.id} className={`${trCls} group ${editId === r.id ? 'bg-white/[0.04]' : ''}`}>
+                      <td className={`${tdCls} whitespace-nowrap`}>
+                        <AccountChip account={r.account} color={colorOf(r.account)} />
+                      </td>
+                      <td className={`${tdCls} ${flagged(r.reference) ? 'text-[#ff6b6b] font-medium' : 'text-white/90'}`}>{r.reference}</td>
+                      <td className={`${tdCls} text-right whitespace-nowrap font-medium ${r.amount < 0 ? 'text-[#ff6b6b]' : 'text-[#3ddc97]'}`}>
+                        {money(r.amount)}
+                      </td>
+                      <td className={`${tdCls} text-right whitespace-nowrap text-white/60`}>{mdy(r.entry_date)}</td>
+                      <td className={`${tdCls} text-right whitespace-nowrap font-semibold`}>{money(r.balance)}</td>
+                      <td className={`${tdCls} text-right whitespace-nowrap !py-1.5`}>
+                        <span className="inline-flex gap-0.5 opacity-60 group-hover:opacity-100 transition-opacity">
+                          <IconButton icon="chevronUp" label="Move up within the day" disabled={busy} onClick={() => moveUp(r.id)} />
+                          <IconButton icon="chevronDown" label="Move down within the day" disabled={busy} onClick={() => moveDown(r.id)} />
+                          <IconButton icon="edit" label="Edit" onClick={() => startEdit(r)} />
+                          <IconButton icon="trash" label="Delete" tone="danger" disabled={busy} onClick={() => remove(r)} />
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Phone: stacked rows */}
+            <div className="md:hidden tabular">
+              {ordered.map((r) => (
+                <div key={r.id} className="flex items-start gap-3 px-4 py-3 border-b border-white/[0.05] last:border-b-0">
+                  <div className="flex-1 min-w-0">
+                    <div className={`text-sm font-medium break-words ${flagged(r.reference) ? 'text-[#ff6b6b]' : ''}`}>{r.reference}</div>
+                    <div className="flex items-center gap-2 mt-1 text-xs text-white/45 min-w-0">
+                      <span className="shrink-0">{mdy(r.entry_date)}</span>
+                      <span className="w-2 h-2 rounded-full shrink-0" style={{ background: colorOf(r.account) }} />
+                      <span className="truncate">{r.account}</span>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className={`text-sm font-semibold ${r.amount < 0 ? 'text-[#ff6b6b]' : 'text-[#3ddc97]'}`}>{money(r.amount)}</div>
+                    <div className="text-xs text-white/45 mt-1">Bal {money(r.balance)}</div>
+                  </div>
+                  <Menu
+                    trigger={(open, toggle) => (
+                      <IconButton icon="more" label="Entry actions" size={36} onClick={toggle} className={`-mr-2 -mt-1 ${open ? 'bg-white/[0.07] text-white' : ''}`} />
+                    )}
+                  >
+                    {(close) => (
+                      <>
+                        <MenuItem icon="chevronUp" disabled={busy} onClick={() => { close(); moveUp(r.id); }}>
+                          Move up within the day
+                        </MenuItem>
+                        <MenuItem icon="chevronDown" disabled={busy} onClick={() => { close(); moveDown(r.id); }}>
+                          Move down within the day
+                        </MenuItem>
+                        <MenuItem icon="edit" onClick={() => { close(); startEdit(r); }}>
+                          Edit
+                        </MenuItem>
+                        <MenuItem icon="trash" danger disabled={busy} onClick={() => { close(); remove(r); }}>
+                          Delete
+                        </MenuItem>
+                      </>
+                    )}
+                  </Menu>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </Panel>
+
+      {editId && (
+        <Modal
+          onClose={() => setEditId(null)}
+          title="Edit entry"
+          icon="edit"
+          size="md"
+          footer={
+            <>
+              <Button full onClick={() => setEditId(null)}>Cancel</Button>
+              <Button full variant="success" icon="check" disabled={busy} onClick={saveEdit}>Save</Button>
+            </>
+          }
+        >
+          <div className="grid grid-cols-2 gap-3">
+            <Field
+              className="col-span-2"
+              label={
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full" style={{ background: colorOf(edit.account) }} />
+                  Account
+                </span>
+              }
+            >
+              <Select value={edit.account} onChange={(e) => setEdit({ ...edit, account: e.target.value })}>
+                {allNames.map((a) => (
+                  <option key={a} value={a}>{a}</option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Reference" className="col-span-2">
+              <Input value={edit.reference} onChange={(e) => setEdit({ ...edit, reference: e.target.value })} />
+            </Field>
+            <Field label="Amount">
+              <Input value={edit.amount} onChange={(e) => setEdit({ ...edit, amount: e.target.value })} className="text-right tabular" />
+            </Field>
+            <Field label="Date">
+              <Input type="date" value={edit.entry_date} onChange={(e) => setEdit({ ...edit, entry_date: e.target.value })} />
+            </Field>
+          </div>
+          {error && (
+            <Notice tone="red" icon="alert" className="mt-3">
+              {error}
+            </Notice>
+          )}
+        </Modal>
+      )}
     </div>
   );
 }

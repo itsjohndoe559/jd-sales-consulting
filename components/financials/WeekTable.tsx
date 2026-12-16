@@ -4,6 +4,10 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { money } from '@/lib/format';
 import { mdy, type DayRow, type WeekSummary } from '@/lib/financials';
+import { Icon, PageHeader, Panel, PanelHeader, TableWrap, inputSmCls, tableCls, tdCls, thCls } from '@/components/admin/ui';
+
+// Solid color matching the .panel surface, for the sticky first column.
+const STICKY_BG = 'bg-[#16181b]';
 
 type Row = {
   label: string;
@@ -56,12 +60,13 @@ function VoidedInput({ day, value }: { day: string; value: number }) {
     <input
       value={v}
       inputMode="numeric"
+      aria-label={`Voided count ${mdy(day)}`}
       onChange={(e) => setV(e.target.value.replace(/[^0-9]/g, ''))}
       onBlur={save}
       onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-      className={`w-14 text-right bg-paper border rounded px-1.5 py-0.5 ${
-        state === 'error' ? 'border-jdred' : 'border-line'
-      } ${state === 'saving' ? 'opacity-50' : ''}`}
+      className={`${inputSmCls} w-16 h-9 text-right tabular ${state === 'error' ? '!border-jdred' : ''} ${
+        state === 'saving' ? 'opacity-50' : ''
+      }`}
     />
   );
 }
@@ -83,67 +88,84 @@ export default function WeekTable({ summary }: { summary: WeekSummary }) {
 
   return (
     <div className="space-y-6">
-      <div>
-        <div className="text-[11px] tracking-wide text-slate uppercase">Week</div>
-        <h1 className="text-2xl font-bold">{week.label}</h1>
-      </div>
+      <PageHeader
+        title={week.label}
+        sub={
+          <>
+            <Icon name="calendar" size={14} className="text-white/40" />
+            Week
+          </>
+        }
+      />
 
-      <div className="card overflow-x-auto">
-        <table className="w-full text-sm tabular whitespace-nowrap">
-          <thead>
-            <tr className="text-[11px] uppercase tracking-wide text-slate border-b border-line">
-              <th className="text-left p-3 sticky left-0 bg-[#16181C]"></th>
-              {days.map((d) => (
-                <th key={d.date} className="text-right p-3">{mdy(d.date)}</th>
-              ))}
-              <th className="text-right p-3 text-white border-l border-line">Week</th>
-            </tr>
-          </thead>
-          <tbody>
-            {ROWS.map((r) => (
-              <tr key={r.label + r.key} className="border-b border-line last:border-0">
-                <td className="p-3 sticky left-0 bg-[#16181C]">
-                  <div className={r.strong ? 'font-semibold' : ''}>{r.label}</div>
-                </td>
+      <Panel pad={false} className="overflow-hidden">
+        <TableWrap>
+          <table className={`${tableCls} tabular whitespace-nowrap`}>
+            <thead>
+              <tr>
+                <th className={`${thCls} sticky left-0 z-10 ${STICKY_BG} border-r border-r-white/[0.06]`}></th>
                 {days.map((d) => (
-                  <td key={d.date} className={`p-3 text-right ${r.strong ? 'font-semibold' : ''}`}>
-                    {r.key === 'voidedCount' ? (
-                      <VoidedInput key={`${d.date}-${d.voidedCount}`} day={d.date} value={d.voidedCount} />
-                    ) : (
-                      fmt(r, d[r.key] as number)
-                    )}
-                  </td>
+                  <th key={d.date} className={`${thCls} !text-right`}>{mdy(d.date)}</th>
                 ))}
-                <td className="p-3 text-right font-semibold border-l border-line">
-                  {fmt(r, totals[r.key] as number)}
-                </td>
+                <th className={`${thCls} !text-right !text-white/70 border-l border-l-white/[0.06] bg-white/[0.02]`}>Week</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="grid md:grid-cols-3 gap-4">
-        <div className="card p-4 border-t-2 border-t-jdred">
-          <div className="text-[11px] tracking-wide text-slate uppercase">Void Value</div>
-          <div className="text-3xl font-bold mt-1 tabular">{money(summary.voidValue)}</div>
-        </div>
-
-        <div className="card md:col-span-2 overflow-hidden">
-          <div className="px-4 pt-4 pb-2 text-sm font-semibold">Weekly Summary</div>
-          <table className="w-full text-sm tabular">
+            </thead>
             <tbody>
-              {depositRows.map(([label, value]) => (
-                <tr key={label} className="border-t border-line">
-                  <td className="px-4 py-2">
-                    {label}
+              {ROWS.map((r) => (
+                <tr key={r.label + r.key} className="border-b border-white/[0.05] last:border-b-0 hover:bg-white/[0.025] transition-colors group">
+                  <td
+                    className={`${tdCls} sticky left-0 z-10 ${STICKY_BG} group-hover:bg-[#1a1c1f] border-r border-r-white/[0.06] ${
+                      r.strong ? 'font-semibold text-white' : 'text-white/60'
+                    }`}
+                  >
+                    {r.label}
                   </td>
-                  <td className="px-4 py-2 text-right font-semibold">{money(value)}</td>
+                  {days.map((d) => (
+                    <td
+                      key={d.date}
+                      className={`${tdCls} ${r.key === 'voidedCount' ? '!py-1.5' : ''} text-right ${r.strong ? 'font-semibold' : 'text-white/80'}`}
+                    >
+                      {r.key === 'voidedCount' ? (
+                        <VoidedInput key={`${d.date}-${d.voidedCount}`} day={d.date} value={d.voidedCount} />
+                      ) : (
+                        fmt(r, d[r.key] as number)
+                      )}
+                    </td>
+                  ))}
+                  <td className={`${tdCls} text-right font-semibold border-l border-l-white/[0.06] bg-white/[0.02]`}>
+                    {fmt(r, totals[r.key] as number)}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
+      </Panel>
+
+      <div className="grid md:grid-cols-3 gap-4">
+        <Panel className="relative overflow-hidden">
+          <span className="absolute inset-x-0 top-0 h-0.5 bg-jdred" />
+          <div className="flex items-center gap-1.5 text-xs text-white/45">
+            <span className="w-1.5 h-1.5 rounded-full bg-jdred" />
+            Void Value
+          </div>
+          <div className="text-[30px] font-semibold tabular tracking-tight leading-none mt-2">{money(summary.voidValue)}</div>
+        </Panel>
+
+        <Panel pad={false} className="md:col-span-2 overflow-hidden">
+          <PanelHeader title="Weekly Summary" icon="receipt" className="px-5 pt-5 !mb-3" />
+          <div className="tabular">
+            {depositRows.map(([label, value]) => (
+              <div
+                key={label}
+                className="flex items-center justify-between gap-4 px-5 py-2.5 border-t border-white/[0.05] text-sm hover:bg-white/[0.025] transition-colors"
+              >
+                <span className="text-white/60">{label}</span>
+                <span className="font-semibold">{money(value)}</span>
+              </div>
+            ))}
+          </div>
+        </Panel>
       </div>
     </div>
   );
