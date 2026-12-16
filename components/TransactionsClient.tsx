@@ -7,6 +7,7 @@ import SearchBar from './SearchBar';
 import FilterChips from './FilterChips';
 import TransactionRow from './TransactionRow';
 import { matchScore } from '@/lib/search';
+import { PageHeader, MetricsBar, Metric, Button, EmptyState, inputCls } from './admin/ui';
 import type { Transaction, PaymentMethod } from '@/lib/types';
 
 const METHODS: PaymentMethod[] = [
@@ -102,60 +103,71 @@ export default function TransactionsClient({
 
   return (
     <div>
-      <div className="flex justify-between items-start mb-4 gap-3 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-bold">Transaction Log</h1>
-          <p className="text-sm text-slate">Every logged sale</p>
-        </div>
-        <div className="text-xs bg-line/50 px-3 py-1.5 rounded-full">
-          {totalUnits} units · ${totalAmount.toFixed(0)}
-        </div>
-      </div>
+      <PageHeader
+        title="Transaction Log"
+        sub={
+          <>
+            Every logged sale
+            <span className="text-white/25">·</span>
+            <span className="tabular">{filtered.length} shown</span>
+          </>
+        }
+      />
 
-      <div className="card p-4 mb-4 flex flex-col gap-3">
+      <MetricsBar cols={2} className="mb-4">
+        <Metric label="Units" icon="bag" value={totalUnits} />
+        <Metric label="Amount" icon="dollar" value={`$${totalAmount.toFixed(0)}`} />
+      </MetricsBar>
+
+      <div className="flex flex-col gap-3 mb-4">
         <div className="flex gap-2 flex-wrap">
           <SearchBar value={search} onChange={setSearch} placeholder="Search item or SKU..." />
-          <input
-            type="date"
-            value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
-            className="border border-line rounded px-3 py-1.5 text-sm"
-            aria-label="Start date"
-          />
-          <input
-            type="date"
-            value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
-            className="border border-line rounded px-3 py-1.5 text-sm"
-            aria-label="End date"
-          />
+          <div className="flex gap-2 w-full sm:w-auto">
+            <input
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              className={`${inputCls} flex-1 min-w-0 sm:w-[150px] [color-scheme:dark]`}
+              aria-label="Start date"
+            />
+            <input
+              type="date"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              className={`${inputCls} flex-1 min-w-0 sm:w-[150px] [color-scheme:dark]`}
+              aria-label="End date"
+            />
+          </div>
         </div>
-        <div className="flex justify-between items-center gap-3 flex-wrap">
-          <FilterChips options={METHODS} selected={methods} onToggle={toggleMethod} />
+        <div className="flex justify-between items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <FilterChips options={METHODS} selected={methods} onToggle={toggleMethod} />
+          </div>
           {activeFilterCount > 0 && (
-            <button onClick={clearAll} className="text-xs text-jdred underline shrink-0">
+            <Button variant="ghost" size="sm" icon="x" onClick={clearAll} className="shrink-0 text-[#ff6b6b]">
               Clear all ({activeFilterCount})
-            </button>
+            </Button>
           )}
         </div>
       </div>
 
-      <div className="card p-4">
-        <div className="hidden md:grid grid-cols-12 text-[11px] text-slate uppercase pb-2 border-b border-line">
-          <div className="col-span-3">Date</div>
-          <div className="col-span-5">Items Sold</div>
-          <div className="col-span-2">Channel</div>
-          <div className="col-span-1 text-right">Amount</div>
-          <div className="col-span-1"></div>
-        </div>
-        {filtered.length === 0 && (
-          <div className="text-sm text-slate italic py-6 text-center">
-            No transactions match these filters.
-          </div>
+      <div className="panel overflow-hidden" style={{ padding: 0 }}>
+        {filtered.length === 0 ? (
+          <EmptyState icon="receipt" title="Nothing Here" sub="No transactions match these filters." />
+        ) : (
+          <>
+            <div className="hidden md:grid grid-cols-[10rem_1fr_7rem_6rem_6rem] gap-4 px-5 py-3 text-xs font-medium text-white/40 border-b border-white/[0.06]">
+              <span>Date</span>
+              <span>Items sold</span>
+              <span>Channel</span>
+              <span className="text-right">Amount</span>
+              <span />
+            </div>
+            {filtered.map((t) => (
+              <TransactionRow key={t.id} t={t} />
+            ))}
+          </>
         )}
-        {filtered.map((t) => (
-          <TransactionRow key={t.id} t={t} />
-        ))}
       </div>
     </div>
   );
