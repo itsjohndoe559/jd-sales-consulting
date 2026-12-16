@@ -19,10 +19,28 @@ import {
   SalesMixChart,
   WeeklyBreakdownChart,
 } from '@/components/financials/FinancialCharts';
+import {
+  EmptyState,
+  Icon,
+  MetricsBar,
+  Notice,
+  PageHeader,
+  Panel,
+  PanelHeader,
+  SectionTitle,
+  TableWrap,
+  tableCls,
+  tdCls,
+  thCls,
+  trCls,
+} from '@/components/admin/ui';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 export const fetchCache = 'force-no-store';
+
+// Solid color matching the .panel surface, for the sticky first column.
+const STICKY_BG = 'bg-[#16181b]';
 
 export default async function FinancialsDashboard() {
   let ledger: LedgerEntry[] = [];
@@ -48,93 +66,105 @@ export default async function FinancialsDashboard() {
     netProfit: w.totals.netProfit,
   }));
 
+  const weekHeads = ['Week', 'Revenue', 'Actual Sales', 'Cash Sales', 'Digital Sales', 'Other Sales', 'Cost of Goods',
+    'Net Profit', 'Taxes', 'Bank', 'Transactions', 'Void Value', 'Margin'];
+
   return (
     <div className="space-y-8">
-      <div>
-        <div className="text-[11px] tracking-wide text-slate uppercase">JD Sales and Consulting L.L.C.</div>
-        <h1 className="text-2xl font-bold">Official Ledger</h1>
-        <div className="text-sm text-slate mt-1">Last entry: {lastEntry ? mdy(lastEntry) : 'none yet'}</div>
-      </div>
+      <PageHeader
+        title="Financials"
+        sub={
+          <span className="flex flex-col gap-1">
+            <span className="text-xs text-white/40">JD Sales and Consulting L.L.C. · Official Ledger</span>
+            <span className="flex items-center gap-1.5">
+              <Icon name="clock" size={14} className="text-white/40" />
+              Last entry: {lastEntry ? mdy(lastEntry) : 'none yet'}
+            </span>
+          </span>
+        }
+      />
 
       {ledgerError && (
-        <div className="card border-jdred p-4 text-sm">
+        <Notice tone="red" icon="alert">
           Couldn&apos;t load the ledger ({ledgerError}). If this is the first time, run{' '}
-          <code className="text-jdred">supabase/financials.sql</code> in the Supabase SQL Editor.
-        </div>
+          <code className="font-mono text-white/90">supabase/financials.sql</code> in the Supabase SQL Editor.
+        </Notice>
       )}
 
       {/* Account Balances */}
       <section>
-        <h2 className="text-lg font-semibold mb-3">Account Balances</h2>
-        <div className="card overflow-x-auto">
-          <table className="w-full text-sm tabular">
-            <thead>
-              <tr className="text-[11px] uppercase tracking-wide text-slate border-b border-line">
-                <th className="text-left p-3">Account</th>
-                <th className="text-right p-3">Balance</th>
-                <th className="text-right p-3">Money In</th>
-                <th className="text-right p-3">Money Out</th>
-                <th className="text-right p-3">Transactions</th>
-                <th className="text-right p-3">Last Activity</th>
-              </tr>
-            </thead>
-            <tbody>
-              {accounts.map((a) => {
-                const total = a.account === 'TOTAL';
-                return (
-                  <tr key={a.account} className={`border-b border-line last:border-0 ${total ? 'font-bold' : ''}`}>
-                    <td className="p-3 whitespace-nowrap">
-                      {!total && (
-                        <span
-                          className="inline-block w-2.5 h-2.5 rounded-full mr-2 align-middle"
-                          style={{ background: colors[a.account] }}
-                        />
-                      )}
-                      {a.account}
-                      {a.type && (
-                        <span className="ml-2 text-[10px] uppercase tracking-wide text-slate">
-                          {ACCOUNT_TYPE_LABELS[a.type]}
-                        </span>
-                      )}
-                    </td>
-                    <td className="p-3 text-right">{money(a.balance)}</td>
-                    <td className="p-3 text-right text-jdgreen">{money(a.moneyIn)}</td>
-                    <td className="p-3 text-right text-jdred">{money(a.moneyOut)}</td>
-                    <td className="p-3 text-right">{a.transactions}</td>
-                    <td className="p-3 text-right">{a.lastActivity ? mdy(a.lastActivity) : '-'}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <SectionTitle title="Account Balances" />
+        <Panel pad={false} className="overflow-hidden">
+          <div className="hidden md:grid grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))_6.5rem_7rem] gap-4 px-5 py-3 text-[11px] font-medium text-white/40 border-b border-white/[0.06]">
+            <span>Account</span>
+            <span className="text-right">Balance</span>
+            <span className="text-right">Money In</span>
+            <span className="text-right">Money Out</span>
+            <span className="text-right">Transactions</span>
+            <span className="text-right">Last Activity</span>
+          </div>
+          {accounts.map((a) => {
+            const total = a.account === 'TOTAL';
+            return (
+              <div
+                key={a.account}
+                className={`px-5 py-3.5 border-b border-white/[0.05] last:border-b-0 grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))_6.5rem_7rem] gap-x-4 gap-y-1 items-center tabular ${
+                  total ? 'bg-white/[0.025] font-semibold' : 'hover:bg-white/[0.025] transition-colors'
+                }`}
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  {!total && (
+                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: colors[a.account] }} />
+                  )}
+                  <span className={`truncate ${total ? '' : 'font-medium'}`}>{a.account}</span>
+                  {a.type && (
+                    <span className="hidden md:inline text-[11px] text-white/40 whitespace-nowrap">{ACCOUNT_TYPE_LABELS[a.type]}</span>
+                  )}
+                </span>
+                <span className="text-right font-semibold">{money(a.balance)}</span>
+                {/* phone: in / out / count / last on one muted line */}
+                <span className="md:hidden col-span-2 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-white/45 font-normal">
+                  {a.type && <span>{ACCOUNT_TYPE_LABELS[a.type]}</span>}
+                  <span>In <span className="text-[#3ddc97]">{money(a.moneyIn)}</span></span>
+                  <span>Out <span className="text-[#ff6b6b]">{money(a.moneyOut)}</span></span>
+                  <span>{a.transactions} txns</span>
+                  <span>Last {a.lastActivity ? mdy(a.lastActivity) : '-'}</span>
+                </span>
+                <span className="hidden md:block text-right text-[#3ddc97]">{money(a.moneyIn)}</span>
+                <span className="hidden md:block text-right text-[#ff6b6b]">{money(a.moneyOut)}</span>
+                <span className="hidden md:block text-right text-white/70">{a.transactions}</span>
+                <span className="hidden md:block text-right text-white/60">{a.lastActivity ? mdy(a.lastActivity) : '-'}</span>
+              </div>
+            );
+          })}
+        </Panel>
         <div className="grid md:grid-cols-2 gap-4 mt-4">
-          <div className="card p-4">
-            <div className="text-sm font-semibold mb-2">Account Balances</div>
+          <Panel>
+            <PanelHeader title="Account Balances" icon="bank" />
             <AccountBalancesChart data={history} accounts={charted} />
-          </div>
-          <div className="card p-4">
-            <div className="text-sm font-semibold mb-2">Cash on Hand</div>
+          </Panel>
+          <Panel>
+            <PanelHeader title="Cash on Hand" icon="wallet" />
             <CashOnHandChart data={history} />
-          </div>
+          </Panel>
         </div>
       </section>
 
       {/* Quick Stats */}
       <section>
-        <h2 className="text-lg font-semibold mb-3">Quick Stats</h2>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <SectionTitle title="Quick Stats" />
+        <MetricsBar cols={4}>
           <KpiTile label="Owner Investment" value={money(stats.ownerInvestment)} />
           <KpiTile label="Taxes Set Aside" value={money(stats.taxesSetAside)} />
           <KpiTile label="Vendor Payments" value={money(stats.vendorPayments)} />
           <KpiTile label="Bank & Check Fees" value={money(stats.fees)} />
-        </div>
+        </MetricsBar>
       </section>
 
       {/* Sales Dashboard */}
       <section>
-        <h2 className="text-lg font-semibold mb-3">Sales Dashboard</h2>
-        <div className="grid grid-cols-2 md:grid-cols-6 gap-4">
+        <SectionTitle title="Sales Dashboard" />
+        <MetricsBar cols={6}>
           <KpiTile label="Total Revenue" value={money(sales.revenue)} accent="red" />
           <KpiTile label="Actual Sales" value={money(sales.actualSales)} />
           <KpiTile label="Cost of Goods" value={money(sales.cogs)} />
@@ -147,56 +177,70 @@ export default async function FinancialsDashboard() {
           <KpiTile label="Transactions" value={String(sales.transactions)} />
           <KpiTile label="Void Value" value={money(sales.voidValue)} />
           <KpiTile label="Avg Revenue" value={money(sales.avgRevenue)} />
-        </div>
+        </MetricsBar>
       </section>
 
       {/* Weekly Breakdown */}
       <section>
-        <h2 className="text-lg font-semibold mb-3">Weekly Breakdown</h2>
-        <div className="card overflow-x-auto">
-          <table className="w-full text-sm tabular whitespace-nowrap">
-            <thead>
-              <tr className="text-[11px] uppercase tracking-wide text-slate border-b border-line">
-                {['Week', 'Revenue', 'Actual Sales', 'Cash Sales', 'Digital Sales', 'Other Sales', 'Cost of Goods',
-                  'Net Profit', 'Taxes', 'Bank', 'Transactions', 'Void Value', 'Margin'].map((h, i) => (
-                  <th key={h} className={`p-3 ${i === 0 ? 'text-left' : 'text-right'}`}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {weeks.map((w) => (
-                <tr key={w.week.start} className="border-b border-line last:border-0 hover:bg-white/5">
-                  <td className="p-3">
-                    <Link href={`/financials/week/${w.week.start}`} className="text-jdred hover:underline">
-                      {w.week.label}
-                    </Link>
-                  </td>
-                  <td className="p-3 text-right">{money(w.totals.revenue)}</td>
-                  <td className="p-3 text-right">{money(w.totals.actualSales)}</td>
-                  <td className="p-3 text-right">{money(w.totals.cash)}</td>
-                  <td className="p-3 text-right">{money(w.totals.digital)}</td>
-                  <td className="p-3 text-right">{money(w.totals.other)}</td>
-                  <td className="p-3 text-right">{money(w.totals.cogs)}</td>
-                  <td className="p-3 text-right">{money(w.totals.netProfit)}</td>
-                  <td className="p-3 text-right">{money(w.totals.taxes)}</td>
-                  <td className="p-3 text-right">{money(w.totals.bank)}</td>
-                  <td className="p-3 text-right">{w.totals.transactions}</td>
-                  <td className="p-3 text-right">{money(w.voidValue)}</td>
-                  <td className="p-3 text-right">{pct(w.margin)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <SectionTitle title="Weekly Breakdown" count={weeks.length} />
+        <Panel pad={false} className="overflow-hidden">
+          {weeks.length === 0 ? (
+            <EmptyState icon="calendar" title="No weeks yet" />
+          ) : (
+            <TableWrap>
+              <table className={`${tableCls} tabular whitespace-nowrap`}>
+                <thead>
+                  <tr>
+                    {weekHeads.map((h, i) => (
+                      <th
+                        key={h}
+                        className={`${thCls} ${i === 0 ? `sticky left-0 z-10 ${STICKY_BG}` : '!text-right'}`}
+                      >
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {weeks.map((w) => (
+                    <tr key={w.week.start} className={`${trCls} group`}>
+                      <td className={`${tdCls} sticky left-0 z-10 ${STICKY_BG} group-hover:bg-[#1a1c1f]`}>
+                        <Link
+                          href={`/financials/week/${w.week.start}`}
+                          className="inline-flex items-center gap-1 font-medium text-white hover:text-[#ff6b6b] transition-colors"
+                        >
+                          {w.week.label}
+                          <Icon name="chevronRight" size={14} className="text-white/30" />
+                        </Link>
+                      </td>
+                      <td className={`${tdCls} text-right font-semibold`}>{money(w.totals.revenue)}</td>
+                      <td className={`${tdCls} text-right`}>{money(w.totals.actualSales)}</td>
+                      <td className={`${tdCls} text-right text-white/70`}>{money(w.totals.cash)}</td>
+                      <td className={`${tdCls} text-right text-white/70`}>{money(w.totals.digital)}</td>
+                      <td className={`${tdCls} text-right text-white/70`}>{money(w.totals.other)}</td>
+                      <td className={`${tdCls} text-right text-white/70`}>{money(w.totals.cogs)}</td>
+                      <td className={`${tdCls} text-right font-semibold`}>{money(w.totals.netProfit)}</td>
+                      <td className={`${tdCls} text-right text-white/70`}>{money(w.totals.taxes)}</td>
+                      <td className={`${tdCls} text-right text-white/70`}>{money(w.totals.bank)}</td>
+                      <td className={`${tdCls} text-right text-white/70`}>{w.totals.transactions}</td>
+                      <td className={`${tdCls} text-right text-white/70`}>{money(w.voidValue)}</td>
+                      <td className={`${tdCls} text-right`}>{pct(w.margin)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableWrap>
+          )}
+        </Panel>
         <div className="grid md:grid-cols-3 gap-4 mt-4">
-          <div className="card p-4">
-            <div className="text-sm font-semibold mb-2">Sales Mix</div>
+          <Panel>
+            <PanelHeader title="Sales Mix" icon="pie" />
             <SalesMixChart cash={sales.cash} digital={sales.digital} other={sales.other} />
-          </div>
-          <div className="card p-4 md:col-span-2">
-            <div className="text-sm font-semibold mb-2">Weekly Breakdown</div>
+          </Panel>
+          <Panel className="md:col-span-2">
+            <PanelHeader title="Weekly Breakdown" icon="chart" />
             <WeeklyBreakdownChart data={weeklyChart} />
-          </div>
+          </Panel>
         </div>
       </section>
     </div>

@@ -13,27 +13,26 @@ import {
   XAxis,
   YAxis,
   Tooltip,
-  Legend,
   ResponsiveContainer,
   CartesianGrid,
 } from 'recharts';
 import { money } from '@/lib/format';
 import type { LedgerAccountRow } from '@/lib/financials';
+import { CHART, LegendDot, axisProps, barCursor, chartTip } from '@/components/admin/ui';
 
-const tooltip = {
-  formatter: (v: number) => money(v),
-  contentStyle: {
-    background: '#16181C',
-    border: '1px solid #2A2D33',
-    borderRadius: 8,
-    color: '#EDEEF0',
-  },
-  labelStyle: { color: '#EDEEF0' },
-  itemStyle: { color: '#EDEEF0' },
-};
-const axis = { tick: { fontSize: 11, fill: '#8A93A0' }, axisLine: false, tickLine: false };
+const tooltip = { ...chartTip, formatter: (v: number) => money(v) };
 const yMoney = (v: number) => `$${Math.round(v).toLocaleString('en-US')}`;
-const legend = { wrapperStyle: { fontSize: 11, color: '#8A93A0' } };
+
+function Legend({ items }: { items: { color: string; label: string }[] }) {
+  if (items.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-x-4 gap-y-1.5 mb-3">
+      {items.map((i) => (
+        <LegendDot key={i.label} color={i.color} label={i.label} />
+      ))}
+    </div>
+  );
+}
 
 type Point = Record<string, number | string>;
 
@@ -45,60 +44,67 @@ export function AccountBalancesChart({
   accounts: LedgerAccountRow[];
 }) {
   return (
-    <ResponsiveContainer width="100%" height={260}>
-      <LineChart data={data}>
-        <CartesianGrid vertical={false} stroke="#2A2D33" />
-        <XAxis dataKey="label" {...axis} minTickGap={20} />
-        <YAxis {...axis} tickFormatter={yMoney} width={70} />
-        <Tooltip {...tooltip} />
-        <Legend {...legend} />
-        {accounts.map((a) => (
-          <Line
-            key={a.id}
-            type="stepAfter"
-            dataKey={a.name}
-            stroke={a.color}
-            strokeWidth={2}
-            dot={false}
-          />
-        ))}
-      </LineChart>
-    </ResponsiveContainer>
+    <div>
+      <Legend items={accounts.map((a) => ({ color: a.color, label: a.name }))} />
+      <ResponsiveContainer width="100%" height={240}>
+        <LineChart data={data} margin={{ top: 4, right: 4, left: -8, bottom: 0 }}>
+          <CartesianGrid vertical={false} stroke={CHART.grid} />
+          <XAxis dataKey="label" {...axisProps} minTickGap={20} />
+          <YAxis {...axisProps} tickFormatter={yMoney} width={64} />
+          <Tooltip {...tooltip} />
+          {accounts.map((a) => (
+            <Line
+              key={a.id}
+              type="stepAfter"
+              dataKey={a.name}
+              stroke={a.color}
+              strokeWidth={1.75}
+              dot={false}
+              activeDot={{ r: 3.5, strokeWidth: 0 }}
+            />
+          ))}
+        </LineChart>
+      </ResponsiveContainer>
+    </div>
   );
 }
 
 export function CashOnHandChart({ data }: { data: Point[] }) {
   return (
-    <ResponsiveContainer width="100%" height={260}>
-      <AreaChart data={data}>
-        <defs>
-          <linearGradient id="cashOnHand" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#1FAE74" stopOpacity={0.3} />
-            <stop offset="100%" stopColor="#1FAE74" stopOpacity={0} />
-          </linearGradient>
-        </defs>
-        <CartesianGrid vertical={false} stroke="#2A2D33" />
-        <XAxis dataKey="label" {...axis} minTickGap={20} />
-        <YAxis {...axis} tickFormatter={yMoney} width={70} />
-        <Tooltip {...tooltip} />
-        <Area
-          type="stepAfter"
-          dataKey="total"
-          name="Cash on hand"
-          stroke="#1FAE74"
-          fill="url(#cashOnHand)"
-          strokeWidth={2}
-        />
-      </AreaChart>
-    </ResponsiveContainer>
+    <div>
+      <Legend items={[{ color: CHART.green, label: 'Cash on hand' }]} />
+      <ResponsiveContainer width="100%" height={240}>
+        <AreaChart data={data} margin={{ top: 4, right: 4, left: -8, bottom: 0 }}>
+          <defs>
+            <linearGradient id="cashOnHand" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={CHART.green} stopOpacity={0.3} />
+              <stop offset="100%" stopColor={CHART.green} stopOpacity={0} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid vertical={false} stroke={CHART.grid} />
+          <XAxis dataKey="label" {...axisProps} minTickGap={20} />
+          <YAxis {...axisProps} tickFormatter={yMoney} width={64} />
+          <Tooltip {...tooltip} />
+          <Area
+            type="stepAfter"
+            dataKey="total"
+            name="Cash on hand"
+            stroke={CHART.green}
+            fill="url(#cashOnHand)"
+            strokeWidth={1.75}
+            activeDot={{ r: 3.5, strokeWidth: 0 }}
+          />
+        </AreaChart>
+      </ResponsiveContainer>
+    </div>
   );
 }
 
 // Keyed by name, never array position (see CONTEXT.md - colors shifted when a slice was $0).
 const MIX_COLORS: Record<string, string> = {
-  Cash: '#1FAE74',
-  Digital: '#6FA8DC',
-  Other: '#F28C28',
+  Cash: CHART.green,
+  Digital: CHART.blue,
+  Other: CHART.orange,
 };
 
 export function SalesMixChart({ cash, digital, other }: { cash: number; digital: number; other: number }) {
@@ -108,33 +114,43 @@ export function SalesMixChart({ cash, digital, other }: { cash: number; digital:
     { name: 'Other', value: other },
   ].filter((d) => d.value > 0);
   return (
-    <ResponsiveContainer width="100%" height={260}>
-      <PieChart>
-        <Pie data={data} dataKey="value" nameKey="name" innerRadius={55} outerRadius={90} paddingAngle={2}>
-          {data.map((d) => (
-            <Cell key={d.name} fill={MIX_COLORS[d.name]} stroke="none" />
-          ))}
-        </Pie>
-        <Tooltip {...tooltip} />
-        <Legend {...legend} />
-      </PieChart>
-    </ResponsiveContainer>
+    <div>
+      <Legend items={data.map((d) => ({ color: MIX_COLORS[d.name], label: d.name }))} />
+      <ResponsiveContainer width="100%" height={240}>
+        <PieChart>
+          <Pie data={data} dataKey="value" nameKey="name" innerRadius={62} outerRadius={92} paddingAngle={2} stroke="none">
+            {data.map((d) => (
+              <Cell key={d.name} fill={MIX_COLORS[d.name]} stroke="none" />
+            ))}
+          </Pie>
+          <Tooltip {...tooltip} />
+        </PieChart>
+      </ResponsiveContainer>
+    </div>
   );
 }
 
 export function WeeklyBreakdownChart({ data }: { data: Point[] }) {
   return (
-    <ResponsiveContainer width="100%" height={260}>
-      <BarChart data={data}>
-        <CartesianGrid vertical={false} stroke="#2A2D33" />
-        <XAxis dataKey="label" {...axis} />
-        <YAxis {...axis} tickFormatter={yMoney} width={70} />
-        <Tooltip {...tooltip} cursor={{ fill: 'rgba(255,255,255,0.04)' }} />
-        <Legend {...legend} />
-        <Bar dataKey="revenue" name="Revenue" fill="#C8202F" radius={[3, 3, 0, 0]} />
-        <Bar dataKey="actualSales" name="Actual Sales" fill="#6FA8DC" radius={[3, 3, 0, 0]} />
-        <Bar dataKey="netProfit" name="Net Profit" fill="#1FAE74" radius={[3, 3, 0, 0]} />
-      </BarChart>
-    </ResponsiveContainer>
+    <div>
+      <Legend
+        items={[
+          { color: CHART.red, label: 'Revenue' },
+          { color: CHART.blue, label: 'Actual Sales' },
+          { color: CHART.green, label: 'Net Profit' },
+        ]}
+      />
+      <ResponsiveContainer width="100%" height={240}>
+        <BarChart data={data} margin={{ top: 4, right: 4, left: -8, bottom: 0 }} barGap={2}>
+          <CartesianGrid vertical={false} stroke={CHART.grid} />
+          <XAxis dataKey="label" {...axisProps} />
+          <YAxis {...axisProps} tickFormatter={yMoney} width={64} />
+          <Tooltip {...tooltip} cursor={barCursor} />
+          <Bar dataKey="revenue" name="Revenue" fill={CHART.red} radius={[4, 4, 0, 0]} maxBarSize={22} />
+          <Bar dataKey="actualSales" name="Actual Sales" fill={CHART.blue} radius={[4, 4, 0, 0]} maxBarSize={22} />
+          <Bar dataKey="netProfit" name="Net Profit" fill={CHART.green} radius={[4, 4, 0, 0]} maxBarSize={22} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
   );
 }
