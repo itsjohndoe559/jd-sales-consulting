@@ -11,8 +11,18 @@ import {
   longDate,
 } from '@/lib/format';
 import { elementToPdfBlob } from '@/lib/pdf';
-import SearchBar from './SearchBar';
-import FilterChips from './FilterChips';
+import {
+  Button,
+  Chip,
+  EmptyState,
+  Icon,
+  Input,
+  PageHeader,
+  Panel,
+  SearchInput,
+  SectionTitle,
+  StatPill,
+} from './admin/ui';
 import CreateInvoice from './CreateInvoice';
 import Receipt from './Receipt';
 import type { Invoice } from '@/lib/types';
@@ -136,14 +146,21 @@ export default function InvoicesClient({ invoices }: { invoices: Invoice[] }) {
   }
 
   function statusBadge(inv: Invoice) {
+    return inv.paid_at ? <StatPill tone="green">Paid</StatPill> : <StatPill tone="red">Unpaid</StatPill>;
+  }
+
+  const ROW_GRID = 'md:grid-cols-[7rem_minmax(0,1fr)_9rem_5.5rem_6.5rem_1rem]';
+
+  function rowsHeader() {
     return (
-      <span
-        className={`text-xs px-2 py-0.5 rounded-full whitespace-nowrap ${
-          inv.paid_at ? 'bg-jdgreen/10 text-jdgreen' : 'bg-jdred/10 text-jdred'
-        }`}
-      >
-        {inv.paid_at ? 'Paid' : 'Unpaid'}
-      </span>
+      <div className={`hidden md:grid ${ROW_GRID} gap-4 px-5 py-3 text-[11px] font-medium text-white/40 border-b border-white/[0.06]`}>
+        <span>Invoice</span>
+        <span>Customer</span>
+        <span>Date</span>
+        <span>Status</span>
+        <span className="text-right">Total</span>
+        <span />
+      </div>
     );
   }
 
@@ -152,157 +169,153 @@ export default function InvoicesClient({ invoices }: { invoices: Invoice[] }) {
       <Link
         key={inv.id}
         href={`/invoices/${inv.id}`}
-        className="block py-3 border-b border-line last:border-0 hover:bg-paper text-sm"
+        className={`grid grid-cols-[minmax(0,1fr)_auto] ${ROW_GRID} gap-x-4 gap-y-1 items-center px-4 md:px-5 py-3.5 border-b border-white/[0.05] last:border-b-0 hover:bg-white/[0.025] transition-colors text-sm`}
       >
-        <div className="flex flex-col gap-1 md:hidden">
-          <div className="flex justify-between items-start">
-            <span className="font-medium">#{inv.invoice_number}</span>
-            <span className="tabular font-medium">{money(inv.total)}</span>
-          </div>
-          <div className="text-slate">{inv.customer_name ?? '—'}</div>
-          <div className="flex justify-between items-center">
-            <span className="text-xs text-slate">{dateTime(inv.created_at)}</span>
-            {statusBadge(inv)}
-          </div>
-        </div>
-
-        <div className="hidden md:grid grid-cols-12 items-center">
-          <div className="col-span-2 font-medium">#{inv.invoice_number}</div>
-          <div className="col-span-3 text-slate">{inv.customer_name ?? '—'}</div>
-          <div className="col-span-3 text-xs text-slate">{dateTime(inv.created_at)}</div>
-          <div className="col-span-2 text-right tabular font-medium">{money(inv.total)}</div>
-          <div className="col-span-2 text-right">{statusBadge(inv)}</div>
-        </div>
+        <span className="font-semibold tabular truncate">#{inv.invoice_number}</span>
+        <span className="md:hidden text-right font-semibold tabular">{money(inv.total)}</span>
+        <span className="text-white/60 truncate">{inv.customer_name ?? '—'}</span>
+        <span className="md:hidden text-right">{statusBadge(inv)}</span>
+        <span className="col-span-2 md:col-span-1 text-xs text-white/45">{dateTime(inv.created_at)}</span>
+        <span className="hidden md:block">{statusBadge(inv)}</span>
+        <span className="hidden md:block text-right font-semibold tabular">{money(inv.total)}</span>
+        <Icon name="chevronRight" size={16} className="hidden md:block text-white/25" />
       </Link>
     );
   }
 
   return (
     <div>
-      <div className="flex justify-between items-start mb-4 gap-3 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-bold">Invoices</h1>
-          <p className="text-sm text-slate">
-            Create, send, and track invoices for buyers and consignors
-          </p>
-        </div>
-        <CreateInvoice />
-      </div>
+      <PageHeader
+        title="Invoices"
+        sub="Create, send, and track invoices for buyers and consignors"
+        right={<CreateInvoice />}
+      />
 
-      {/* Day detail view */}
-      {day ? (
-        <div>
-          <div className="flex justify-between items-center mb-4 flex-wrap gap-3">
-            <button
-              onClick={() => setDay(null)}
-              className="text-sm text-slate inline-block"
-            >
-              ← All days
-            </button>
-            <button
-              onClick={downloadZip}
-              disabled={zipping || dayInvoices.length === 0}
-              className="bg-jdred text-white rounded px-4 py-2 text-sm font-medium disabled:opacity-50"
-            >
-              {zipping
-                ? `Zipping ${dayInvoices.length} invoices...`
-                : `Download ZIP (${dayInvoices.length})`}
-            </button>
-          </div>
-          <h2 className="text-lg font-bold mb-3">{longDate(day)}</h2>
-          <div className="card p-4">
-            <div className="hidden md:grid grid-cols-12 text-[11px] text-slate uppercase pb-2 border-b border-line">
-              <div className="col-span-2">Invoice</div>
-              <div className="col-span-3">Customer</div>
-              <div className="col-span-3">Date</div>
-              <div className="col-span-2 text-right">Total</div>
-              <div className="col-span-2 text-right">Status</div>
-            </div>
-            {dayInvoices.length === 0 && (
-              <div className="text-sm text-slate italic py-6 text-center">
-                No invoices on this day.
-              </div>
-            )}
-            {dayInvoices.map(invoiceRow)}
-          </div>
-        </div>
-      ) : (
-        <>
-          <div className="card p-4 mb-4 flex flex-col gap-3">
-            <div className="flex gap-2 flex-wrap">
-              <SearchBar
-                value={search}
-                onChange={setSearch}
-                placeholder="Search invoice # or customer..."
-              />
-              <input
+      {/* Search + filters */}
+      <Panel className="mb-6" pad={false}>
+        <div className="p-4 flex flex-col gap-3">
+          <div className="flex flex-col md:flex-row gap-2">
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder="Search invoice # or customer..."
+              className="flex-1"
+            />
+            <div className="grid grid-cols-2 gap-2 md:flex">
+              <Input
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="border border-line rounded px-3 py-1.5 text-sm"
+                className="[color-scheme:dark] md:w-40 min-w-0"
                 aria-label="Start date"
               />
-              <input
+              <Input
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="border border-line rounded px-3 py-1.5 text-sm"
+                className="[color-scheme:dark] md:w-40 min-w-0"
                 aria-label="End date"
               />
             </div>
-            <div className="flex justify-between items-center gap-3 flex-wrap">
-              <FilterChips options={STATUSES} selected={statuses} onToggle={toggleStatus} />
-              {activeFilterCount > 0 && (
-                <button onClick={clearAll} className="text-xs text-jdred underline shrink-0">
-                  Clear all ({activeFilterCount})
-                </button>
-              )}
-            </div>
           </div>
-
-          {activeFilterCount > 0 ? (
-            <div className="card p-4">
-              <div className="hidden md:grid grid-cols-12 text-[11px] text-slate uppercase pb-2 border-b border-line">
-                <div className="col-span-2">Invoice</div>
-                <div className="col-span-3">Customer</div>
-                <div className="col-span-3">Date</div>
-                <div className="col-span-2 text-right">Total</div>
-                <div className="col-span-2 text-right">Status</div>
-              </div>
-              {filtered.length === 0 && (
-                <div className="text-sm text-slate italic py-6 text-center">
-                  No invoices match these filters.
-                </div>
-              )}
-              {filtered.map(invoiceRow)}
-            </div>
-          ) : (
-            <div className="card p-4">
-              {dayGroups.length === 0 && (
-                <div className="text-sm text-slate italic py-6 text-center">
-                  No invoices yet.
-                </div>
-              )}
-              {dayGroups.map((g) => (
-                <button
-                  key={g.date}
-                  onClick={() => setDay(g.date)}
-                  className="w-full flex justify-between items-center py-3 border-b border-line last:border-0 text-left hover:bg-paper"
+          <div className="flex justify-between items-center gap-3 flex-wrap">
+            <div className="flex gap-2 flex-wrap">
+              {STATUSES.map((s) => (
+                <Chip
+                  key={s}
+                  active={statuses.includes(s)}
+                  onClick={() => toggleStatus(s)}
+                  dot={s === 'Paid' ? '#22c55e' : '#C8202F'}
                 >
-                  <div>
-                    <div className="font-medium text-sm">{longDate(g.date)}</div>
-                    <div className="text-xs text-slate">
-                      {g.count} invoice{g.count === 1 ? '' : 's'}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="tabular font-medium text-sm">{money(g.total)}</span>
-                    <span className="text-slate">→</span>
-                  </div>
-                </button>
+                  {s}
+                </Chip>
               ))}
             </div>
-          )}
+            {activeFilterCount > 0 && (
+              <Button variant="ghost" size="xs" icon="x" onClick={clearAll}>
+                Clear all ({activeFilterCount})
+              </Button>
+            )}
+          </div>
+        </div>
+      </Panel>
+
+      {activeFilterCount > 0 ? (
+        <>
+          <SectionTitle title="Results" count={filtered.length} />
+          <Panel pad={false} className="overflow-hidden">
+            {filtered.length === 0 ? (
+              <EmptyState icon="search" title="No invoices match these filters." />
+            ) : (
+              <>
+                {rowsHeader()}
+                {filtered.map(invoiceRow)}
+              </>
+            )}
+          </Panel>
+        </>
+      ) : dayGroups.length === 0 ? (
+        <Panel>
+          <EmptyState icon="receipt" title="No invoices yet." />
+        </Panel>
+      ) : (
+        <>
+          <SectionTitle title="By day" count={dayGroups.length} />
+          <Panel pad={false} className="overflow-hidden">
+            {dayGroups.map((g) => {
+              const open = day === g.date;
+              return (
+                <div key={g.date} className="border-b border-white/[0.06] last:border-b-0">
+                  <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 px-4 md:px-5 py-3 ${open ? 'bg-white/[0.02]' : ''}`}>
+                    <button
+                      onClick={() => setDay(open ? null : g.date)}
+                      aria-expanded={open}
+                      className="flex-1 min-w-0 flex items-center gap-3 text-left min-h-[40px] group"
+                    >
+                      <Icon
+                        name="chevronRight"
+                        size={16}
+                        className={`text-white/40 group-hover:text-white transition-transform ${open ? 'rotate-90' : ''}`}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-semibold text-sm truncate">{longDate(g.date)}</span>
+                        <span className="block text-xs text-white/45">
+                          {g.count} invoice{g.count === 1 ? '' : 's'}
+                        </span>
+                      </span>
+                      <span className="tabular font-semibold text-sm tracking-tight">{money(g.total)}</span>
+                    </button>
+                    {open && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        icon="download"
+                        onClick={downloadZip}
+                        disabled={zipping || dayInvoices.length === 0}
+                        className="w-full md:w-auto"
+                      >
+                        {zipping
+                          ? `Zipping ${dayInvoices.length} invoices...`
+                          : `Download ZIP (${dayInvoices.length})`}
+                      </Button>
+                    )}
+                  </div>
+                  {open && (
+                    <div className="border-t border-white/[0.06]">
+                      {dayInvoices.length === 0 ? (
+                        <div className="text-sm text-white/45 py-6 text-center">No invoices on this day.</div>
+                      ) : (
+                        <>
+                          {rowsHeader()}
+                          {dayInvoices.map(invoiceRow)}
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </Panel>
         </>
       )}
 
