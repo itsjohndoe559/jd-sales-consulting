@@ -2,7 +2,8 @@
 
 import { supabaseServer } from './supabase';
 import { fetchAll } from './fetchAll';
-import { getOnHand } from './data';
+import { getOnHand, getProducts } from './data';
+import { buildSimilarity, favoriteOf, rankForCustomer, type HistoryOrder, type Similarity } from './menuRank';
 import { reviewsFor } from './reviews';
 import { OPEN_STATUSES, isNotVerified, type Order, type PublicOrder } from './orders';
 import { computeTiers, type CustomerTier } from './tiers';
@@ -330,3 +331,59 @@ export async function getFeaturedOrder(
     .sort((a, b) => score(b) - score(a) || a.localeCompare(b));
 }
 
+
+// ---------------------------------------------------------------------------
+// Personal menu order for logged-in customers (math in lib/menuRank.ts)
+// ---------------------------------------------------------------------------
+
+const TASTE_CACHE_MS = 10 * 60 * 1000;
+let tasteCache: { at: number; sim: Similarity } | null = null;
+
+/**
+ * "Customers like you" model: item-item similarity from every customer's
+ * DELIVERED orders (customer account, or the contact for older orders).
+ * Cached for a few minutes; only rankings ever reach the customer.
+ */
+async function getSimilarity(): Promise<Similarity> {
+  if (tasteCache && Date.now() - tasteCache.at < TASTE_CACHE_MS) return tasteCache.sim;
+  const sb = supabaseServer();
+  const rows = await fetchAll<{ customer_id: string | null; phone: string; items: LineItem[] }>((from, to) =>
+    sb
+      .from('orders')
+      .select('customer_id, phone, items')
+      .eq('status', 'delivered')
+      .order('id', { ascending: true })
+      .range(from, to)
+  );
+  const baskets = new Map<string, Map<string, number>>();
+  for (const o of rows) {
+    const key = o.customer_id ?? `c:${o.phone}`;
+    const b = baskets.get(key) ?? new Map<string, number>();
+    for (const sku of Array.from(new Set((o.items ?? []).map((i) => i.sku)))) b.set(sku, (b.get(sku) ?? 0) + 1);
+    baskets.set(key, b);
+  }
+  const sim = buildSimilarity(Array.from(baskets.values()));
+  tasteCache = { at: Date.now(), sim };
+  return sim;
+}
+
+/**
+ * The customer's whole menu order (best first) + their favorite. Empty order
+ * when they have no delivered orders (the menu then uses the business order).
+ * Never throws - a failure just means the plain menu order.
+ */
+export async function personalMenu(history: HistoryOrder[]): Promise<{ order: string[]; favorite: string | null }> {
+  const favorite = favoriteOf(history);
+  if (!favorite) return { order: [], favorite: null };
+  try {
+    const [products, available, sim] = await Promise.all([getProducts(), getAvailable(), getSimilarity()]);
+    const inStock = products.filter((p) => p.show_on_order !== false && (available[p.sku] ?? 0) > 0);
+    const business = await getFeaturedOrder(
+      inStock.map((p) => ({ sku: p.sku, price: Number(p.price), cost: p.cost != null ? Number(p.cost) : null })),
+      available
+    );
+    return rankForCustomer(history, business, sim);
+  } catch {
+    return { order: [], favorite };
+  }
+}

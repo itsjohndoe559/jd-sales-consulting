@@ -10,6 +10,7 @@ import { SignJWT, jwtVerify } from 'jose';
 import type { NextResponse } from 'next/server';
 import { supabaseServer } from './supabase';
 import { itemLabel, type ContactType, type Order, type OrderStatus } from './orders';
+import { personalMenu } from './ordersData';
 
 export const CUSTOMER_COOKIE = 'jd_customer';
 const AUDIENCE = 'jd-customer';
@@ -133,44 +134,34 @@ export type AccountView = {
   recentOrder: AccountOrder | null;
   /** Newest first, up to PAST_ORDERS_LIMIT - for the "View Past Orders" sheet. */
   orders: AccountOrder[];
-  /** Their #1 item (most units, not counting cancelled orders) - glows on the menu. */
+  /** Their #1 item (most DELIVERED orders, 30-day fade - lib/menuRank.ts). Pinned first + glows on the menu. */
   favoriteSku: string | null;
+  /** Their personal menu order, best first (SKUs only). Empty = use the normal order. */
+  menuOrder: string[];
 };
 
 const PAST_ORDERS_LIMIT = 50;
-
-/**
- * Same rule as Customer Admin's "Favorite Item": most units across their
- * non-cancelled orders; a tie goes to the one bought most recently.
- * `rows` must be newest first.
- */
-function favoriteSkuOf(rows: Pick<Order, 'items' | 'status'>[]): string | null {
-  const units = new Map<string, number>();
-  for (const o of rows) {
-    if (o.status === 'cancelled') continue;
-    for (const i of o.items) units.set(i.sku, (units.get(i.sku) ?? 0) + i.qty);
-  }
-  let best: string | null = null;
-  let max = 0;
-  for (const [sku, n] of Array.from(units)) {
-    if (n > max) {
-      max = n;
-      best = sku;
-    }
-  }
-  return best;
-}
 
 export async function accountView(c: CustomerRow): Promise<AccountView> {
   const sb = supabaseServer();
   const { data, count } = await sb
     .from('orders')
-    .select('public_token, order_number, total, items, status, created_at', { count: 'exact' })
+    .select('public_token, order_number, total, items, status, created_at, delivered_at', { count: 'exact' })
     .eq('customer_id', c.id)
     .order('created_at', { ascending: false })
     .order('order_number', { ascending: false }) // same-second orders: newest number first
     .limit(PAST_ORDERS_LIMIT);
-  const rows = (data ?? []) as Pick<Order, 'public_token' | 'order_number' | 'total' | 'items' | 'status' | 'created_at'>[];
+  const rows = (data ?? []) as Pick<
+    Order,
+    'public_token' | 'order_number' | 'total' | 'items' | 'status' | 'created_at' | 'delivered_at'
+  >[];
+  const personal = await personalMenu(
+    rows.map((o) => ({
+      status: o.status,
+      at: o.delivered_at ?? o.created_at,
+      lines: (o.items ?? []).map((i) => ({ sku: i.sku, qty: i.qty })),
+    }))
+  );
   const orders: AccountOrder[] = rows.map((o) => ({
     token: o.public_token,
     orderNumber: o.order_number,
@@ -188,7 +179,8 @@ export async function accountView(c: CustomerRow): Promise<AccountView> {
     orderCount: count ?? orders.length,
     recentOrder: orders[0] ?? null,
     orders,
-    favoriteSku: favoriteSkuOf(rows),
+    favoriteSku: personal.favorite,
+    menuOrder: personal.order,
   };
 }
 

@@ -261,18 +261,16 @@ export default function OrderForm() {
 
   const favoriteSku = account?.favoriteSku ?? null;
 
-  /** What this customer has bought before, most units first (ties: most recent). */
-  const boughtBefore = useMemo(() => {
-    const units = new Map<string, number>();
-    for (const o of account?.orders ?? []) {
-      if (o.status === 'cancelled') continue;
-      for (const l of o.lines) units.set(l.sku, (units.get(l.sku) ?? 0) + l.qty);
-    }
-    return Array.from(units)
-      .map(([sku, n], i) => ({ sku, n, i }))
-      .sort((a, b) => b.n - a.n || a.i - b.i)
-      .map((x) => x.sku);
+  // Logged-in customers with delivered orders get their own order (built on
+  // the server, lib/menuRank.ts); everyone else gets the business order.
+  // Locked for the visit (per account) so items don't shuffle while browsing.
+  const [personal, setPersonal] = useState<{ who: string; order: string[] } | null>(null);
+  useEffect(() => {
+    if (!account) return setPersonal(null);
+    const who = `${account.contactType}:${account.contact}`;
+    setPersonal((prev) => (prev && prev.who === who && prev.order.length ? prev : { who, order: account.menuOrder ?? [] }));
   }, [account]);
+  const rankOrder = personal?.order.length ? personal.order : featured;
 
   const visibleMenu = useMemo(() => {
     if (!menu) return [];
@@ -286,22 +284,22 @@ export default function OrderForm() {
       list = [...list].sort((a, b) => (sort === 'asc' ? a.price - b.price : b.price - a.price) || a.tag.localeCompare(b.tag));
     }
     let inStock = list.filter((m) => m.available > 0);
-    // First load (no filter, search or sort): curated. Their #1 item, then
-    // what they've bought before, then the server's featured order (profit +
-    // slow movers). Any filter / search / sort goes back to the plain order.
-    if (filter === null && sort === 'az' && !query.trim() && featured.length) {
+    // First load (no filter, search or sort): curated. Logged in = their
+    // personal order (favorite first, then their history, then picks blended
+    // from similar customers + profit / slow movers); otherwise the business
+    // order. Any filter / search / sort goes back to the plain order.
+    if (filter === null && sort === 'az' && !query.trim() && rankOrder.length) {
       const rank = new Map<string, number>();
       const put = (sku: string) => {
         if (!rank.has(sku)) rank.set(sku, rank.size);
       };
       if (favoriteSku) put(favoriteSku);
-      boughtBefore.forEach(put);
-      featured.forEach(put);
+      rankOrder.forEach(put);
       const at = (sku: string) => rank.get(sku) ?? Number.MAX_SAFE_INTEGER;
       inStock = [...inStock].sort((a, b) => at(a.sku) - at(b.sku) || a.tag.localeCompare(b.tag));
     }
     return [...inStock, ...list.filter((m) => m.available <= 0)];
-  }, [menu, filter, query, sort, favoriteSku, boughtBefore, featured]);
+  }, [menu, filter, query, sort, favoriteSku, rankOrder]);
 
   const cartLines = useMemo<CartLine[]>(() => {
     if (!menu) return [];
