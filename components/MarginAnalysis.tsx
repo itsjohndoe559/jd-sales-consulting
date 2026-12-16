@@ -6,15 +6,35 @@ import {
   Pie,
   Cell,
   Tooltip,
-  Legend,
   ResponsiveContainer,
 } from 'recharts';
 import { money, businessWeekday, channelFor3 } from '@/lib/format';
 import PnlChart from './PnlChart';
+import {
+  Panel,
+  PanelHeader,
+  Segmented,
+  EmptyState,
+  Select,
+  MeterBar,
+  Icon,
+  LegendDot,
+  TableWrap,
+  tableCls,
+  thCls,
+  tdCls,
+  trCls,
+  chartTip,
+} from '@/components/admin/ui';
 import type { Product, Transaction } from '@/lib/types';
 
 const TABS = ['By Product', 'By Day of Week', 'By Sales Channel'] as const;
 type Tab = (typeof TABS)[number];
+const TAB_LABEL: Record<Tab, string> = {
+  'By Product': 'Product',
+  'By Day of Week': 'Day of week',
+  'By Sales Channel': 'Sales channel',
+};
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -195,103 +215,213 @@ export default function MarginAnalysis({
     { key: 'margin', label: 'Margin %', align: 'right' },
   ];
 
+  const arrow = (key: SortKey) => (sortKey === key ? (sortDir === 'asc' ? '↑' : '↓') : '');
+  const totalMargin =
+    totals.profit === null || totals.revenue === 0
+      ? '—'
+      : `${Math.round((totals.profit / totals.revenue) * 100)}%`;
+
   return (
-    <div>
-      <div className="text-sm font-bold mb-3">Analysis</div>
-      <div className="flex gap-2 mb-4 flex-wrap">
-        {TABS.map((t) => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            className={`px-3 py-1.5 rounded-full text-sm ${
-              tab === t ? 'bg-jdred text-white' : 'bg-line/50 text-slate'
-            }`}
-          >
-            {t}
-          </button>
-        ))}
+    <Panel pad={false}>
+      <div className="p-5 pb-4">
+        <PanelHeader title="Analysis" icon="receipt" className="mb-3" />
+        <Segmented
+          options={TABS.map((t) => ({ key: t, label: TAB_LABEL[t] }))}
+          value={tab}
+          onChange={(t) => setTab(t)}
+        />
       </div>
 
       {tab === 'By Product' && (
-        <div className="card p-4 overflow-x-auto">
+        <div className="border-t border-white/[0.06]">
           {sortedRows.length === 0 ? (
-            <div className="text-sm text-slate italic py-4 text-center">
-              No sales in this period.
-            </div>
+            <EmptyState icon="inbox" title="No sales in this period." />
           ) : (
-            <table className="w-full text-sm min-w-[560px]">
-              <thead>
-                <tr className="text-[11px] text-slate uppercase text-left border-b border-line">
-                  {columns.map((c) => (
-                    <th
-                      key={c.key}
-                      onClick={() => sortBy(c.key)}
-                      className={`pb-2 cursor-pointer select-none ${c.align === 'right' ? 'text-right' : ''}`}
-                    >
-                      {c.label}{' '}
-                      {sortKey === c.key ? (sortDir === 'asc' ? '↑' : '↓') : ''}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {sortedRows.map((r) => (
-                  <tr
-                    key={r.sku}
-                    className={`border-b border-line last:border-0 ${
-                      top3MarginSkus.has(r.sku) ? 'bg-jdgreen/10' : ''
-                    }`}
+            <>
+              {/* Phone: sort picker + stacked rows */}
+              <div className="md:hidden">
+                <div className="flex items-center gap-2 px-4 py-3 border-b border-white/[0.06]">
+                  <span className="text-xs text-white/45 shrink-0">Sort by</span>
+                  <Select
+                    small
+                    value={sortKey}
+                    onChange={(e) => {
+                      setSortKey(e.target.value as SortKey);
+                      setSortDir('desc');
+                    }}
+                    className="flex-1 min-w-0 h-9"
                   >
-                    <td className="py-2">
-                      {r.name} <span className="text-slate text-xs">({r.sku})</span>
-                    </td>
-                    <td className="py-2 text-right tabular">{r.units}</td>
-                    <td className="py-2 text-right tabular">{money(r.revenue)}</td>
-                    <td className="py-2 text-right tabular">
-                      {r.cogs === null ? '—' : money(r.cogs)}
-                    </td>
-                    <td className="py-2 text-right tabular">
-                      {r.profit === null ? '—' : money(r.profit)}
-                    </td>
-                    <td className="py-2 text-right tabular">
-                      {r.margin === null ? '—' : `${r.margin.toFixed(0)}%`}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr className="border-t-2 border-line font-bold">
-                  <td className="py-2">Total</td>
-                  <td className="py-2 text-right tabular">{totals.units}</td>
-                  <td className="py-2 text-right tabular">{money(totals.revenue)}</td>
-                  <td className="py-2 text-right tabular">
-                    {totals.cogs === null ? '—' : money(totals.cogs)}
-                  </td>
-                  <td className="py-2 text-right tabular">
-                    {totals.profit === null ? '—' : money(totals.profit)}
-                  </td>
-                  <td className="py-2 text-right tabular">
-                    {totals.profit === null || totals.revenue === 0
-                      ? '—'
-                      : `${Math.round((totals.profit / totals.revenue) * 100)}%`}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
+                    {columns.map((c) => (
+                      <option key={c.key} value={c.key}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </Select>
+                  <button
+                    type="button"
+                    onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+                    aria-label="Flip sort direction"
+                    className="h-9 min-w-[44px] px-3 rounded-lg border border-white/[0.08] bg-white/[0.03] text-sm text-white/80 hover:bg-white/[0.07]"
+                  >
+                    {sortDir === 'asc' ? '↑' : '↓'}
+                  </button>
+                </div>
+                {sortedRows.map((r) => {
+                  const top = top3MarginSkus.has(r.sku);
+                  return (
+                    <div
+                      key={r.sku}
+                      className={`px-4 py-3 border-b border-white/[0.05] ${top ? 'bg-jdgreen/[0.08]' : ''}`}
+                    >
+                      <div className="grid grid-cols-[1fr_auto] gap-3 items-start">
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium truncate">{r.name}</div>
+                          <div className="text-xs text-white/40 truncate">
+                            {r.sku} · {r.units} units
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-sm font-semibold tabular">{money(r.revenue)}</div>
+                          <div className="text-xs text-white/40">revenue</div>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 mt-2.5 text-xs">
+                        <div>
+                          <div className="text-white/40">COGS</div>
+                          <div className="tabular text-white/80">{r.cogs === null ? '—' : money(r.cogs)}</div>
+                        </div>
+                        <div>
+                          <div className="text-white/40">Profit</div>
+                          <div className="tabular text-white/80">{r.profit === null ? '—' : money(r.profit)}</div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-white/40">Margin</div>
+                          <div className={`tabular font-semibold ${top ? 'text-[#3ddc97]' : 'text-white/90'}`}>
+                            {r.margin === null ? '—' : `${r.margin.toFixed(0)}%`}
+                          </div>
+                        </div>
+                      </div>
+                      {r.margin !== null && (
+                        <div className="mt-2">
+                          <MeterBar pct={r.margin / 100} color={top ? 'bg-jdgreen' : 'bg-white/30'} />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+                <div className="px-4 py-3.5 bg-white/[0.02]">
+                  <div className="grid grid-cols-[1fr_auto] gap-3">
+                    <div>
+                      <div className="text-sm font-semibold">Total</div>
+                      <div className="text-xs text-white/40 tabular">{totals.units} units</div>
+                    </div>
+                    <div className="text-sm font-semibold tabular text-right">{money(totals.revenue)}</div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 mt-2.5 text-xs">
+                    <div>
+                      <div className="text-white/40">COGS</div>
+                      <div className="tabular font-semibold">{totals.cogs === null ? '—' : money(totals.cogs)}</div>
+                    </div>
+                    <div>
+                      <div className="text-white/40">Profit</div>
+                      <div className="tabular font-semibold">{totals.profit === null ? '—' : money(totals.profit)}</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-white/40">Margin</div>
+                      <div className="tabular font-semibold">{totalMargin}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Desktop: sortable table */}
+              <TableWrap className="hidden md:block">
+                <table className={`${tableCls} min-w-[640px]`}>
+                  <thead>
+                    <tr>
+                      {columns.map((c) => (
+                        <th key={c.key} className={`${thCls} ${c.align === 'right' ? 'text-right' : ''}`}>
+                          <button
+                            type="button"
+                            onClick={() => sortBy(c.key)}
+                            className={`select-none hover:text-white/80 transition-colors ${
+                              sortKey === c.key ? 'text-white/80' : ''
+                            }`}
+                          >
+                            {c.label} {arrow(c.key)}
+                          </button>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sortedRows.map((r) => {
+                      const top = top3MarginSkus.has(r.sku);
+                      return (
+                        <tr key={r.sku} className={`${trCls} ${top ? 'bg-jdgreen/[0.08] hover:bg-jdgreen/[0.12]' : ''}`}>
+                          <td className={tdCls}>
+                            <span className="font-medium">{r.name}</span>{' '}
+                            <span className="text-white/40 text-xs">({r.sku})</span>
+                          </td>
+                          <td className={`${tdCls} text-right tabular text-white/80`}>{r.units}</td>
+                          <td className={`${tdCls} text-right tabular font-medium`}>{money(r.revenue)}</td>
+                          <td className={`${tdCls} text-right tabular text-white/80`}>
+                            {r.cogs === null ? '—' : money(r.cogs)}
+                          </td>
+                          <td className={`${tdCls} text-right tabular text-white/80`}>
+                            {r.profit === null ? '—' : money(r.profit)}
+                          </td>
+                          <td className={`${tdCls} text-right`}>
+                            <div className="flex items-center justify-end gap-2.5">
+                              {r.margin !== null && (
+                                <div className="w-14 hidden lg:block">
+                                  <MeterBar pct={r.margin / 100} color={top ? 'bg-jdgreen' : 'bg-white/30'} />
+                                </div>
+                              )}
+                              <span className={`tabular font-semibold inline-block w-10 text-right ${top ? 'text-[#3ddc97]' : ''}`}>
+                                {r.margin === null ? '—' : `${r.margin.toFixed(0)}%`}
+                              </span>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t border-white/[0.1] bg-white/[0.02] font-semibold">
+                      <td className={tdCls}>Total</td>
+                      <td className={`${tdCls} text-right tabular`}>{totals.units}</td>
+                      <td className={`${tdCls} text-right tabular`}>{money(totals.revenue)}</td>
+                      <td className={`${tdCls} text-right tabular`}>
+                        {totals.cogs === null ? '—' : money(totals.cogs)}
+                      </td>
+                      <td className={`${tdCls} text-right tabular`}>
+                        {totals.profit === null ? '—' : money(totals.profit)}
+                      </td>
+                      <td className={`${tdCls} text-right tabular`}>{totalMargin}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </TableWrap>
+              <div className="px-5 py-3 border-t border-white/[0.06] flex items-center gap-1.5 text-xs text-white/45">
+                <span className="w-2 h-2 rounded-full bg-jdgreen" /> Top 3 by margin highlighted
+              </div>
+            </>
           )}
         </div>
       )}
 
       {tab === 'By Day of Week' && (
-        <div className="card p-4">
+        <div className="px-5 pb-5">
           <PnlChart data={byWeekday} />
-          <div className="text-sm mt-3">
+          <div className="mt-4 pt-4 border-t border-white/[0.06] text-sm">
             {bestDay ? (
-              <span>
-                Most profitable day: <span className="font-bold">{bestDay.label}</span>
+              <span className="inline-flex items-center gap-2 text-white/60">
+                <Icon name="trophy" size={15} className="text-[#3ddc97]" />
+                Most profitable day: <span className="font-semibold text-white">{bestDay.label}</span>
               </span>
             ) : (
-              <span className="text-slate italic">
+              <span className="text-white/45">
                 Not enough cost data yet to identify the most profitable day.
               </span>
             )}
@@ -300,76 +430,95 @@ export default function MarginAnalysis({
       )}
 
       {tab === 'By Sales Channel' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {(['Cash', 'Digital', 'Other'] as const).map((ch) => {
-            const c = byChannel[ch];
-            const profit = c.incomplete ? null : c.revenue - c.cogs;
-            const margin = profit !== null && c.revenue > 0 ? (profit / c.revenue) * 100 : null;
-            return (
-              <div key={ch} className="card p-4">
-                <div className="text-sm font-bold mb-3">{ch}</div>
-                {c.count === 0 ? (
-                  <div className="text-sm text-slate italic">No sales yet.</div>
-                ) : (
-                  <div className="flex flex-col gap-1.5 text-sm">
-                    <div className="flex justify-between">
-                      <span className="text-slate">Units Sold</span>
-                      <span className="tabular">{c.units}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate">Revenue</span>
-                      <span className="tabular">{money(c.revenue)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate">COGS</span>
-                      <span className="tabular">{c.incomplete ? '—' : money(c.cogs)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate">Profit</span>
-                      <span className="tabular">{profit === null ? '—' : money(profit)}</span>
-                    </div>
-                    <div className="flex justify-between font-medium">
-                      <span>Margin</span>
-                      <span className="tabular">
-                        {margin === null ? '—' : `${margin.toFixed(0)}%`}
-                      </span>
-                    </div>
+        <div className="border-t border-white/[0.06]">
+          <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-white/[0.06]">
+            {(['Cash', 'Digital', 'Other'] as const).map((ch) => {
+              const c = byChannel[ch];
+              const profit = c.incomplete ? null : c.revenue - c.cogs;
+              const margin = profit !== null && c.revenue > 0 ? (profit / c.revenue) * 100 : null;
+              return (
+                <div key={ch} className="p-5">
+                  <div className="flex items-center gap-2 mb-3">
+                    <span className="w-2 h-2 rounded-full" style={{ background: CHANNEL_COLORS[ch] }} />
+                    <span className="text-sm font-semibold">{ch}</span>
                   </div>
-                )}
-              </div>
-            );
-          })}
+                  {c.count === 0 ? (
+                    <div className="text-sm text-white/40">No sales yet.</div>
+                  ) : (
+                    <div className="flex flex-col text-sm">
+                      <div className="flex justify-between py-1.5">
+                        <span className="text-white/45">Units Sold</span>
+                        <span className="tabular">{c.units}</span>
+                      </div>
+                      <div className="flex justify-between py-1.5">
+                        <span className="text-white/45">Revenue</span>
+                        <span className="tabular">{money(c.revenue)}</span>
+                      </div>
+                      <div className="flex justify-between py-1.5">
+                        <span className="text-white/45">COGS</span>
+                        <span className="tabular">{c.incomplete ? '—' : money(c.cogs)}</span>
+                      </div>
+                      <div className="flex justify-between py-1.5">
+                        <span className="text-white/45">Profit</span>
+                        <span className="tabular">{profit === null ? '—' : money(profit)}</span>
+                      </div>
+                      <div className="flex justify-between pt-2.5 mt-1 border-t border-white/[0.06] font-semibold">
+                        <span>Margin</span>
+                        <span className="tabular">{margin === null ? '—' : `${margin.toFixed(0)}%`}</span>
+                      </div>
+                      {margin !== null && (
+                        <div className="mt-2">
+                          <MeterBar pct={margin / 100} color="bg-jdgreen" />
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
 
-          <div className="card p-4 md:col-span-3">
-            <div className="text-sm font-bold mb-3">Revenue Split</div>
+          <div className="p-5 border-t border-white/[0.06]">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
+              <div className="text-sm font-semibold">Revenue Split</div>
+              {pieData.length > 0 && (
+                <div className="flex items-center gap-4">
+                  {pieData.map((d) => (
+                    <LegendDot
+                      key={d.name}
+                      color={CHANNEL_COLORS[d.name as keyof typeof CHANNEL_COLORS]}
+                      label={d.name}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
             {pieData.length === 0 ? (
-              <div className="text-sm text-slate italic">No sales yet.</div>
+              <div className="text-sm text-white/40">No sales yet.</div>
             ) : (
               <ResponsiveContainer width="100%" height={220}>
                 <PieChart>
-                  <Pie data={pieData} dataKey="value" nameKey="name" outerRadius={80} label>
+                  <Pie
+                    data={pieData}
+                    dataKey="value"
+                    nameKey="name"
+                    outerRadius={80}
+                    innerRadius={48}
+                    paddingAngle={2}
+                    stroke="none"
+                    label
+                  >
                     {pieData.map((d) => (
                       <Cell key={d.name} fill={CHANNEL_COLORS[d.name as keyof typeof CHANNEL_COLORS]} />
                     ))}
                   </Pie>
-                  <Tooltip
-                    formatter={(v: number) => money(v)}
-                    contentStyle={{
-                      background: '#16181C',
-                      border: '1px solid #2A2D33',
-                      borderRadius: 8,
-                      color: '#EDEEF0',
-                    }}
-                    labelStyle={{ color: '#EDEEF0' }}
-                    itemStyle={{ color: '#EDEEF0' }}
-                  />
-                  <Legend wrapperStyle={{ color: '#EDEEF0' }} />
+                  <Tooltip {...chartTip} cursor={false} formatter={(v: number) => money(v)} />
                 </PieChart>
               </ResponsiveContainer>
             )}
           </div>
         </div>
       )}
-    </div>
+    </Panel>
   );
 }
