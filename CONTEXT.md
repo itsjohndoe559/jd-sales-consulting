@@ -100,12 +100,16 @@ No login. Progress bar MENU / CONTACT / PAYMENT / DELIVERY (the 4th fills when d
 
 ---
 
-## 6b. Admin look (12/15/26)
+## 6b. Admin look (12/15/26, whole dashboard 12/16/26)
 
-- Order Admin, Customer Admin (+ Trends) and the dashboard order card share one UI kit: `components/admin/ui.tsx` (Panel, PanelHeader, PageHeader, Segmented, Tabs, Switch, Menu, DeltaPill, Sparkline, MeterBar, Avatar, EmptyState, inline SVG `Icon` set) + the `.panel` surface in `globals.css`. Reuse these for any new admin page.
+- **Every internal page now uses one UI kit:** `components/admin/ui.tsx` + the `.panel` surface in `globals.css`. That covers the sidebar/top bar, login, Add Sale, Dashboard, Order Admin, Customer Admin (+ Trends), Transactions, Inventory, P&L, Invoices, Reports, Deductions, Files, JD Sales Bot and all of Financials. Reuse the kit for any new admin UI; don't hand-roll buttons, inputs, modals or tables. Printable docs (`.doc-card`, Receipt, ReportView, lib/pdf.ts) stay light and are not part of the kit.
+- **Kit pieces:** Icon (inline SVG set), Panel, PanelHeader, PageHeader, LiveDot, Segmented, Tabs, Switch, Menu/MenuItem, DeltaPill, Sparkline, MeterBar, Avatar, EmptyState, plus (12/16) Button / IconButton, Input / Select / Textarea / Field, SearchInput, Chip (filter pill), StatPill (tones green/red/amber/blue/gray/purple), MetricsBar + Metric (one-row stats split by hairlines; `KpiTile` renders as a Metric cell inside a MetricsBar, or as its own small panel), TableWrap, SectionTitle, ShowMore, Notice (callout), Modal (bottom sheet on phones, centered on desktop), LegendDot, Toolbar (sticky bar under the 57px top bar).
+- **`components/admin/styles.ts`** holds the plain constants: `btnCls()`, `inputCls` / `inputSmCls`, table classes `tableCls` / `thCls` / `tdCls` / `trCls`, chart styling `CHART` (red money, green profit, blue/orange comparisons, grid/axis), `chartTip`, `barCursor`, `axisProps`. ui.tsx re-exports them for client files. **Server components (app/**/page.tsx without 'use client') must import these from `styles.ts`, not `ui.tsx`** - a constant imported from a 'use client' module into a server file arrives as a client reference and renders as "[object Object]".
+- Shared bits restyled on the kit: `SearchBar` (SearchInput), `FilterChips` (Chip), `KpiTile` (Metric), `MonthSelect` (Select), `GranularityTabs` (Segmented), `Sidebar` (grouped nav with icons, exports the `JdMark` logo), `AppShell` (57px blurred top bar), `FinancialsShell`.
 - Status colors live in `STATUS_STYLE` (components/OrdersClient.tsx): new red, accepted amber, on the way blue, delivered green. Order cards have a Received -> Accepted -> On The Way -> Delivered tracker with times, a waiting timer (amber at 20m, red at 45m), a red NEW CUSTOMER banner, a colored main button per step and a ⋯ menu. See section 4 for the current card layout.
 - Store open/closed (`components/StoreStatusToggle.tsx`, props `compact` for the dashboard card, `header` for the Orders title row) is an iOS-style switch; closing opens a picker with Back In 30 Min / 1 Hour / 2 Hours / Tomorrow 10 AM / No Time or a custom time.
 - Trends uses a Shopify-style metrics bar (click a metric to chart it, sparklines, % vs previous period) with a dashed previous-period line on the main chart. Comparisons are hidden when the previous window had no orders.
+- Small layout changes from the 12/16 restyle (same data): Invoices day folders open in place (`?day=` = the open folder) with the ZIP button on the open day's header; ledger row edits open in a Modal; Add SKU, Create Invoice, Add Deduction and Upload File are Modals; Inventory "Order Page" checkboxes are Switches and category is a Segmented control.
 
 ## 7. Architecture rules (learned the hard way)
 

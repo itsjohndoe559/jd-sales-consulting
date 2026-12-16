@@ -53,11 +53,13 @@ export default function TransactionRow({ t }: { t: Transaction }) {
         <span className={`text-xs text-white/45 ${dim}`}>{dateTime(t.created_at)}</span>
         <span className={`text-right ${dim}`}>{total}</span>
         <span className={`min-w-0 break-words text-white/85 ${dim}`}>{itemsLabel}</span>
-        <span className="flex flex-col items-end gap-1.5">
-          <span className={dim}>{channelBadge}</span>
-          {voidPill}
+        <span className="flex flex-col items-end gap-1">
+          <span className="flex items-center gap-1">
+            {voidPill}
+            <span className={dim}>{channelBadge}</span>
+          </span>
+          <span className="-mr-2 -mb-1.5">{voidBtn}</span>
         </span>
-        <span className="col-span-2 flex justify-end -mr-2 -mb-1">{voidBtn}</span>
       </div>
 
       {/* Desktop: grid row */}

@@ -1,4 +1,4 @@
-# HANDOFF - Start Here (updated 12/15/26)
+# HANDOFF - Start Here (updated 12/16/26)
 
 This is the entry point for a new Claude Code session on the JD Sales dashboard. Read this file first, then `CONTEXT.md` for the full feature-by-feature reference.
 
@@ -25,6 +25,7 @@ This is the entry point for a new Claude Code session on the JD Sales dashboard.
   - Fixed "Last Order" Today/Yesterday to use Pacific calendar days (`relativeDay()` in lib/format.ts).
   - **Visual overhaul** of Order Admin, Customer Admin, Trends, the store open/closed switch and the dashboard order card (shared kit `components/admin/ui.tsx`). Dominic loves this look - match it for any new admin work.
   - Last tweaks (12/15): store switch sits right of the Orders title; "Active Orders" tab; compact order cards in this order: tier + name + contact (address under) -> order details box with Total and Order # + payment at its bottom -> status flow tracker with timer -> Accept Order 3/4 + CANCEL 1/4 on new orders (Copy Link / Delete in ⋯); no status pill on cards; "$X DAILY SALES"; completed rows show name + tier and a city bubble; Customer Admin top items/cities show top 3 with "See Top 10"; reviews collapsed behind "View Reviews".
+- **Shipped 12/16/26 - whole-dashboard redesign (visual only, no data/math/API changes):** every internal page now uses the admin kit (Dashboard, Transactions, Inventory, P&L, Invoices, Reports, Deductions, Files, JD Sales Bot, all Financials pages, plus sidebar / top bar / login / Add Sale). New kit pieces: Button, IconButton, Input / Select / Textarea / Field, SearchInput, Chip, StatPill, MetricsBar + Metric, TableWrap, SectionTitle, ShowMore, Notice, Modal, LegendDot, Toolbar, and server-safe constants in `components/admin/styles.ts` (btnCls, inputCls, table classes, CHART, chartTip, axisProps). See CONTEXT.md 6b.
 - **Dominic's direction:** he does ZERO customer outreach (JD Sales is exclusive - don't propose win-back / reminder features). He doesn't want popular/"hot" badges or pushing best sellers (he sometimes wants hot items to slow down). Keep Trends as is - he loves it.
 
 ## 2. How Dominic works (follow these)
@@ -65,7 +66,7 @@ This is the entry point for a new Claude Code session on the JD Sales dashboard.
 | Customer Admin page (Customers tab) | `components/CustomersClient.tsx`, data `lib/customerStats.ts` |
 | Customer Admin Trends tab | `components/CustomerTrends.tsx`, data `lib/customerTrends.ts`, math `lib/trendsMath.ts` |
 | Customer tiers (rule `computeTiers`, labels) | `lib/tiers.ts`, chip `components/TierChip.tsx`, order admin `markTiers()` in `lib/ordersData.ts` |
-| Admin UI kit (Panel, Segmented, Tabs, Switch, Menu, DeltaPill, Sparkline, MeterBar, Avatar, Icon) | `components/admin/ui.tsx` + `.panel` in `app/globals.css` |
+| Admin UI kit (Panel, Segmented, Tabs, Switch, Menu, Button, Field/Input/Select, Modal, MetricsBar, StatPill, Chip, Notice, Icon, ...) - used by every dashboard page | `components/admin/ui.tsx`, server-safe constants (btnCls, inputCls, table classes, CHART / chartTip) in `components/admin/styles.ts`, `.panel` in `app/globals.css` |
 | Smart menu: featured order, People Also Get | `getFeaturedOrder()` / `getAlsoGet()` in `lib/ordersData.ts`, returned by `app/api/order/menu/route.ts` |
 | Christmas theme | `components/order/Holiday.tsx`, `HOLIDAY_THEME` in `lib/orders.ts` |
 | Inventory "Order Page" panel (tag, photo, show on /order, deal + old price, 2 For bundle, category, flavors) | `components/OrderPageForm.tsx` (used by `components/InventoryTable.tsx`, mobile + desktop) -> PATCH `app/api/products/route.ts` |
@@ -102,13 +103,14 @@ select sku, sum(change) as on_hand from inventory_adjustments where sku = 'PH' g
 - `rm` with globs gets blocked by a safety check; delete explicit paths.
 - If you add a temporary test page, also temporarily exempt it in `middleware.ts`, and remove both before shipping. Stale `.next/types/...` dirs for deleted pages break `tsc`; delete those specific dirs.
 - Playwright and Chromium are pre-installed; don't reinstall.
+- **Screenshotting server-rendered pages without test pages:** run a tiny fake PostgREST (a Node http server answering `GET /rest/v1/<table>` with fake JSON rows, honoring `offset`/`limit`, `order` and `eq/in/is/gte/lte` filters, and returning one object when the Accept header asks for `vnd.pgrst.object`). Point `NEXT_PUBLIC_SUPABASE_URL` at it, log in with `POST /api/login {passcode}` from Playwright, and every real page renders with fake data. Used on 12/16 for the whole-dashboard screenshots.
+- Worktree agents can start from an older commit than your branch; have them `git merge <your commit>` first.
 
 ## 8. Ideas discussed but not built
 
 - Square invoice integration (send a Square invoice on Accept / On The Way, mark paid via webhook).
 - Customer text-message status updates (true push isn't possible on iPhone outside home-screen web apps).
 - Permanent in-site "Consultant Report" date-range generator (see CONTEXT.md section 9).
-- Bringing the new admin look (components/admin/ui.tsx) to the other dashboard pages (Dashboard, Transactions, Inventory, P&L, Invoices, Reports, Financials). Dominic mentioned possibly using parallel agents ("swarm") for this later - he said not right now.
 - Customer reorder nudge on /order ("It's been 9 days - run it back?") - he said good future idea, not now.
 - Turn off the Christmas theme after the holidays (`HOLIDAY_THEME = false`).
 

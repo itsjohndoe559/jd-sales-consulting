@@ -29,11 +29,8 @@ import {
   PanelHeader,
   SectionTitle,
   TableWrap,
-  tableCls,
-  tdCls,
-  thCls,
-  trCls,
 } from '@/components/admin/ui';
+import { tableCls, tdCls, thCls, trCls } from '@/components/admin/styles';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
