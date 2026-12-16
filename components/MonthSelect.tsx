@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { last12Months } from '@/lib/analytics';
+import { Icon, Select } from './admin/ui';
 
 export default function MonthSelect({ value }: { value: string }) {
   const router = useRouter();
@@ -16,16 +17,15 @@ export default function MonthSelect({ value }: { value: string }) {
   }
 
   return (
-    <select
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className="border border-line rounded px-2 py-1.5 text-sm bg-ink text-white"
-    >
-      {months.map((m) => (
-        <option key={m.value} value={m.value}>
-          {m.label}
-        </option>
-      ))}
-    </select>
+    <div className="relative">
+      <Icon name="calendar" size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/45 pointer-events-none" />
+      <Select value={value} onChange={(e) => onChange(e.target.value)} className="!w-auto pl-9 !py-2 font-medium">
+        {months.map((m) => (
+          <option key={m.value} value={m.value}>
+            {m.label}
+          </option>
+        ))}
+      </Select>
+    </div>
   );
 }

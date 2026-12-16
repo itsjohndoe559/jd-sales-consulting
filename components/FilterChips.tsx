@@ -1,5 +1,7 @@
 'use client';
 
+import { Chip } from './admin/ui';
+
 export default function FilterChips({
   options,
   selected,
@@ -10,21 +12,12 @@ export default function FilterChips({
   onToggle: (option: string) => void;
 }) {
   return (
-    <div className="flex gap-2 flex-wrap">
-      {options.map((o) => {
-        const active = selected.includes(o);
-        return (
-          <button
-            key={o}
-            onClick={() => onToggle(o)}
-            className={`px-3 py-1.5 rounded-full text-sm ${
-              active ? 'bg-jdred text-white' : 'bg-line/50 text-slate hover:bg-line'
-            }`}
-          >
-            {o}
-          </button>
-        );
-      })}
+    <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-1 px-1 md:flex-wrap">
+      {options.map((o) => (
+        <Chip key={o} active={selected.includes(o)} onClick={() => onToggle(o)}>
+          {o}
+        </Chip>
+      ))}
     </div>
   );
 }
