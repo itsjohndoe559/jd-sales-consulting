@@ -16,6 +16,18 @@ import MonthSelect from '@/components/MonthSelect';
 import GranularityTabs from '@/components/GranularityTabs';
 import OrderAdminPreview from '@/components/OrderAdminPreview';
 import { getOpenOrders } from '@/lib/ordersData';
+import {
+  PageHeader,
+  Panel,
+  PanelHeader,
+  MetricsBar,
+  Metric,
+  MeterBar,
+  Notice,
+  EmptyState,
+  Icon,
+  StatPill,
+} from '@/components/admin/ui';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -51,36 +63,40 @@ export default async function DashboardPage({
 
   return (
     <div>
-      <div className="flex justify-between items-start mb-6 gap-3 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-bold">Dashboard</h1>
-        </div>
-        <MonthSelect value={month} />
-      </div>
+      <PageHeader title="Dashboard" right={<MonthSelect value={month} />} />
 
       <OrderAdminPreview initial={openOrders} />
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+      <MetricsBar cols={4} className="mb-6">
         <KpiTile
           label="Total Revenue"
           value={money(kpis.totalRevenue)}
           sub={`${kpis.unitsSold} units sold`}
           accent="red"
         />
-        <KpiTile
-          label="Total Profit"
-          value={
-            kpis.profit === null
-              ? `Incomplete — ${kpis.missingCostSkus.length} SKUs missing cost`
-              : money(kpis.profit)
-          }
-          sub={
-            kpis.profit !== null && kpis.totalRevenue > 0
-              ? `${Math.round((kpis.profit / kpis.totalRevenue) * 100)}% margin`
-              : undefined
-          }
-          accent="green"
-        />
+        {kpis.profit === null ? (
+          // Long "Incomplete" text: smaller type so it wraps cleanly on phones.
+          <Metric
+            label="Total Profit"
+            accent="green"
+            value={
+              <span className="block text-[15px] md:text-base font-semibold leading-snug tracking-normal text-[#f7c56a]">
+                {`Incomplete — ${kpis.missingCostSkus.length} SKUs missing cost`}
+              </span>
+            }
+          />
+        ) : (
+          <KpiTile
+            label="Total Profit"
+            value={money(kpis.profit)}
+            sub={
+              kpis.totalRevenue > 0
+                ? `${Math.round((kpis.profit / kpis.totalRevenue) * 100)}% margin`
+                : undefined
+            }
+            accent="green"
+          />
+        )}
         <KpiTile
           label="Cost of Goods"
           value={kpis.cogs === null ? '—' : money(kpis.cogs)}
@@ -91,123 +107,134 @@ export default async function DashboardPage({
           value={`${kpis.inventoryOnHand}`}
           sub="units in stock"
         />
-      </div>
+      </MetricsBar>
 
       {kpis.profit === null && (
-        <div className="card p-3 mb-6 text-sm border-jdred/30 bg-jdred/5">
+        <Notice tone="amber" icon="dollar" className="mb-6">
           Profit is incomplete until every sold SKU has a cost.{' '}
-          <Link href="/inventory" className="underline font-medium">
+          <Link href="/inventory" className="underline underline-offset-2 font-semibold hover:text-white">
             Fill in costs on the Inventory page
           </Link>
           .
-        </div>
+        </Notice>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
-        <div className="card p-4 lg:col-span-2">
-          <div className="flex justify-between items-start gap-3 flex-wrap mb-2">
-            <div>
-              <div className="text-sm font-bold">Revenue</div>
-              <div className="text-xs text-slate">Cash + digital sales</div>
-            </div>
-            <GranularityTabs paramName="chart" value={chartGranularity} />
+        <Panel className="lg:col-span-2 min-w-0">
+          <PanelHeader
+            title="Revenue"
+            icon="trendUp"
+            sub="Cash + digital sales"
+            right={<GranularityTabs paramName="chart" value={chartGranularity} />}
+          />
+          <div className="-ml-2 md:ml-0">
+            <RevenueChart data={chartData} />
           </div>
-          <RevenueChart data={chartData} />
-        </div>
+        </Panel>
 
-        <div className="card p-4">
-          <div className="flex justify-between items-start gap-2 flex-wrap mb-1">
-            <div className="text-sm font-bold">Top Products</div>
-          </div>
-          <div className="mb-3">
-            <GranularityTabs paramName="top" value={topGranularity} />
-          </div>
-          <div className="flex flex-col gap-3">
-            {top.length === 0 && (
-              <div className="text-sm text-slate italic">No sales yet.</div>
-            )}
-            {top.map((p, i) => (
-              <div key={p.sku}>
-                <div className="flex justify-between text-sm mb-1">
-                  <span>{p.name}</span>
-                  <span className="tabular font-medium">
-                    {money(p.revenue)}
-                  </span>
-                </div>
-                <div className="h-1.5 bg-line rounded-full overflow-hidden">
-                  <div
-                    className={`h-full ${
-                      i % 2 === 0 ? 'bg-jdred' : 'bg-jdgreen'
+        <Panel className="min-w-0">
+          <PanelHeader
+            title="Top Products"
+            icon="flame"
+            right={<GranularityTabs paramName="top" value={topGranularity} />}
+          />
+          {top.length === 0 ? (
+            <EmptyState icon="bag" title="No sales yet." />
+          ) : (
+            <ol className="flex flex-col gap-3.5">
+              {top.map((p, i) => (
+                <li key={p.sku} className="flex items-center gap-3 text-sm">
+                  <span
+                    className={`w-5 text-center text-xs font-bold tabular ${
+                      i === 0 ? 'text-[#F5C542]' : 'text-white/35'
                     }`}
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        (p.revenue / top[0].revenue) * 100
-                      )}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+                  >
+                    {i + 1}
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex justify-between gap-2 mb-1.5">
+                      <span className="truncate font-medium">{p.name}</span>
+                      <span className="tabular font-semibold shrink-0">
+                        {money(p.revenue)}
+                      </span>
+                    </div>
+                    <MeterBar
+                      pct={p.revenue / top[0].revenue}
+                      color={i % 2 === 0 ? 'bg-jdred' : 'bg-jdgreen'}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Panel>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="card p-4">
-          <div className="text-sm font-bold mb-1">Recent Transactions</div>
-          <div className="text-xs text-slate mb-3">Last 5 logged entries</div>
-          {recent.length === 0 && (
-            <div className="text-sm text-slate italic">
-              No transactions logged yet.
+        <Panel className="min-w-0">
+          <PanelHeader
+            title="Recent Transactions"
+            icon="receipt"
+            sub="Last 5 logged entries"
+            right={
+              <Link
+                href="/transactions"
+                className="inline-flex items-center gap-1 h-8 -mr-1.5 px-1.5 rounded-lg text-xs font-semibold text-white/60 hover:text-white hover:bg-white/[0.05] transition-colors"
+              >
+                View all
+                <Icon name="chevronRight" size={14} />
+              </Link>
+            }
+          />
+          {recent.length === 0 ? (
+            <EmptyState icon="receipt" title="No transactions logged yet." />
+          ) : (
+            <div className="-mx-5 -mb-5 border-t border-white/[0.06]">
+              {recent.map((t) => (
+                <div
+                  key={t.id}
+                  className="flex items-center justify-between gap-4 px-5 py-3 border-b border-white/[0.05] last:border-b-0 hover:bg-white/[0.025] transition-colors"
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm text-white/90 break-words">
+                      {t.items.map((i) => `${i.name} ×${i.qty}`).join(' + ')}
+                    </div>
+                    <div className="text-xs text-white/40 mt-0.5">
+                      {shortDate(t.created_at)}
+                    </div>
+                  </div>
+                  <span className="tabular font-semibold text-sm shrink-0">
+                    {money(t.total)}
+                  </span>
+                </div>
+              ))}
             </div>
           )}
-          {recent.map((t) => (
-            <div
-              key={t.id}
-              className="flex justify-between text-sm py-2 border-b border-line last:border-0"
-            >
-              <div>
-                <div className="text-xs text-slate">
-                  {shortDate(t.created_at)}
-                </div>
-                <div>
-                  {t.items.map((i) => `${i.name} ×${i.qty}`).join(' + ')}
-                </div>
-              </div>
-              <span className="tabular font-medium">{money(t.total)}</span>
-            </div>
-          ))}
-          <Link
-            href="/transactions"
-            className="text-xs text-jdred font-medium mt-3 inline-block"
-          >
-            View all →
-          </Link>
-        </div>
+        </Panel>
 
-        <div className="card p-4">
-          <div className="text-sm font-bold mb-1">Low Stock Alerts</div>
-          <div className="text-xs text-slate mb-3">Reorder soon</div>
-          {low.length === 0 && (
-            <div className="text-sm text-slate italic">
-              Nothing low on stock.
+        <Panel className="min-w-0">
+          <PanelHeader title="Low Stock Alerts" icon="tag" sub="Reorder soon" />
+          {low.length === 0 ? (
+            <EmptyState icon="checkCircle" title="Nothing low on stock." />
+          ) : (
+            <div className="-mx-5 -mb-5 border-t border-white/[0.06]">
+              {low.map((p) => (
+                <div
+                  key={p.sku}
+                  className="flex items-center justify-between gap-4 px-5 py-3 border-b border-white/[0.05] last:border-b-0 hover:bg-white/[0.025] transition-colors"
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium truncate">{p.name}</div>
+                    <div className="text-xs text-white/40 mt-0.5">{p.sku}</div>
+                  </div>
+                  <StatPill tone="red" className="shrink-0">
+                    {p.onHand} left
+                  </StatPill>
+                </div>
+              ))}
             </div>
           )}
-          {low.map((p) => (
-            <div
-              key={p.sku}
-              className="flex justify-between text-sm py-2 border-b border-line last:border-0"
-            >
-              <div>
-                {p.name} <span className="text-xs text-slate">({p.sku})</span>
-              </div>
-              <span className="text-jdred font-medium">
-                {p.onHand} left
-              </span>
-            </div>
-          ))}
-        </div>
+        </Panel>
       </div>
     </div>
   );
