@@ -10,6 +10,7 @@ import {
   CartesianGrid,
 } from 'recharts';
 import { money } from '@/lib/format';
+import { CHART, axisProps, chartTip } from '@/components/admin/ui';
 
 export default function RevenueChart({
   data,
@@ -18,44 +19,29 @@ export default function RevenueChart({
 }) {
   return (
     <ResponsiveContainer width="100%" height={260}>
-      <AreaChart data={data}>
+      <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
         <defs>
           <linearGradient id="rev" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#C8202F" stopOpacity={0.25} />
-            <stop offset="100%" stopColor="#C8202F" stopOpacity={0} />
+            <stop offset="0%" stopColor={CHART.red} stopOpacity={0.35} />
+            <stop offset="100%" stopColor={CHART.red} stopOpacity={0} />
           </linearGradient>
         </defs>
-        <CartesianGrid vertical={false} stroke="#2A2D33" />
+        <CartesianGrid vertical={false} stroke={CHART.grid} />
         <XAxis
           dataKey="label"
-          tick={{ fontSize: 11, fill: '#8A93A0' }}
-          axisLine={false}
-          tickLine={false}
+          {...axisProps}
           interval={Math.max(0, Math.floor(data.length / 6) - 1)}
         />
-        <YAxis
-          tick={{ fontSize: 11, fill: '#8A93A0' }}
-          axisLine={false}
-          tickLine={false}
-          tickFormatter={(v) => `$${v}`}
-        />
-        <Tooltip
-          formatter={(v: number) => money(v)}
-          contentStyle={{
-            background: '#16181C',
-            border: '1px solid #2A2D33',
-            borderRadius: 8,
-            color: '#EDEEF0',
-          }}
-          labelStyle={{ color: '#EDEEF0' }}
-          itemStyle={{ color: '#EDEEF0' }}
-        />
+        <YAxis {...axisProps} width={44} tickFormatter={(v) => `$${v}`} />
+        <Tooltip {...chartTip} formatter={(v: number) => [money(v), 'Revenue']} />
         <Area
           type="monotone"
           dataKey="total"
-          stroke="#C8202F"
+          stroke={CHART.red}
+          strokeWidth={2.2}
           fill="url(#rev)"
-          strokeWidth={2}
+          dot={false}
+          activeDot={{ r: 4, stroke: '#121417', strokeWidth: 2, fill: CHART.red }}
         />
       </AreaChart>
     </ResponsiveContainer>
