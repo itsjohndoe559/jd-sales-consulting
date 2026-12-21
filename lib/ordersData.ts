@@ -3,7 +3,7 @@
 import { supabaseServer } from './supabase';
 import { fetchAll } from './fetchAll';
 import { getOnHand, getProducts } from './data';
-import { buildSimilarity, favoriteOf, rankForCustomer, type HistoryOrder, type Similarity } from './menuRank';
+import { buildSimilarity, favoriteOf, rankForCustomer, type HistoryOrder, type MenuEvent, type Similarity } from './menuRank';
 import { reviewsFor } from './reviews';
 import { OPEN_STATUSES, isNotVerified, type Order, type PublicOrder } from './orders';
 import { computeTiers, type CustomerTier } from './tiers';
@@ -249,12 +249,23 @@ export async function getAlsoGet(
   } catch {
     return { related: {}, fill };
   }
+  // Blend "bought in the same order" with "bought by the same customers"
+  // (the personal-menu similarity model), 50/50, each scaled 0..1 per item.
+  let sim: Similarity = new Map();
+  try {
+    sim = await getSimilarity();
+  } catch {}
   const related: Record<string, string[]> = {};
   for (const sku of orderable) {
-    const m = pairs.get(sku);
-    if (!m) continue;
-    related[sku] = Array.from(m)
-      .filter(([other]) => ok.has(other))
+    const co = pairs.get(sku) ?? new Map<string, number>();
+    const coMax = Math.max(0, ...Array.from(co.values()));
+    const sm = sim.get(sku) ?? new Map<string, number>();
+    const smMax = Math.max(0, ...Array.from(sm.values()));
+    const score = new Map<string, number>();
+    for (const [o, n] of Array.from(co)) if (ok.has(o)) score.set(o, 0.5 * (coMax ? n / coMax : 0));
+    for (const [o, v] of Array.from(sm)) if (ok.has(o) && o !== sku) score.set(o, (score.get(o) ?? 0) + 0.5 * (smMax ? v / smMax : 0));
+    if (!score.size) continue;
+    related[sku] = Array.from(score)
       .sort((a, b) => b[1] - a[1] || byStock(a[0], b[0]))
       .slice(0, ALSO_GET_PER_SKU)
       .map(([other]) => other);
@@ -367,22 +378,44 @@ async function getSimilarity(): Promise<Similarity> {
   return sim;
 }
 
+/** Their browsing signals from the last 30 days (menu_events); [] if the table isn't set up. */
+async function recentEvents(customerId: string): Promise<MenuEvent[]> {
+  try {
+    const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
+    const { data, error } = await supabaseServer()
+      .from('menu_events')
+      .select('sku, kind, created_at')
+      .eq('customer_id', customerId)
+      .gte('created_at', since)
+      .order('created_at', { ascending: false })
+      .limit(1000);
+    if (error || !data) return [];
+    return (data as { sku: string; kind: MenuEvent['kind']; created_at: string }[]).map((e) => ({ sku: e.sku, kind: e.kind, at: e.created_at }));
+  } catch {
+    return [];
+  }
+}
+
 /**
  * The customer's whole menu order (best first) + their favorite. Empty order
  * when they have no delivered orders (the menu then uses the business order).
  * Never throws - a failure just means the plain menu order.
  */
-export async function personalMenu(history: HistoryOrder[]): Promise<{ order: string[]; favorite: string | null }> {
+export async function personalMenu(
+  history: HistoryOrder[],
+  customerId: string
+): Promise<{ order: string[]; favorite: string | null }> {
   const favorite = favoriteOf(history);
-  if (!favorite) return { order: [], favorite: null };
   try {
+    const events = await recentEvents(customerId);
+    if (!favorite && events.length === 0) return { order: [], favorite: null };
     const [products, available, sim] = await Promise.all([getProducts(), getAvailable(), getSimilarity()]);
     const inStock = products.filter((p) => p.show_on_order !== false && (available[p.sku] ?? 0) > 0);
     const business = await getFeaturedOrder(
       inStock.map((p) => ({ sku: p.sku, price: Number(p.price), cost: p.cost != null ? Number(p.cost) : null })),
       available
     );
-    return rankForCustomer(history, business, sim);
+    return rankForCustomer(history, business, sim, Date.now(), { events, seed: customerId });
   } catch {
     return { order: [], favorite };
   }

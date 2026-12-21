@@ -160,7 +160,8 @@ export async function accountView(c: CustomerRow): Promise<AccountView> {
       status: o.status,
       at: o.delivered_at ?? o.created_at,
       lines: (o.items ?? []).map((i) => ({ sku: i.sku, qty: i.qty })),
-    }))
+    })),
+    c.id
   );
   const orders: AccountOrder[] = rows.map((o) => ({
     token: o.public_token,

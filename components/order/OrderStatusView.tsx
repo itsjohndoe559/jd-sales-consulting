@@ -71,6 +71,7 @@ export default function OrderStatusView({ token, fromAccount }: { token: string;
   const [store, setStore] = useState<StoreStatus | null>(null);
   const [review, setReview] = useState<ReviewView | null>(null);
   const [closedOpen, setClosedOpen] = useState(false);
+  const [eta, setEta] = useState<{ target: string } | null>(null);
   const lastStatus = useRef<OrderStatus | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>();
 
@@ -108,6 +109,7 @@ export default function OrderStatusView({ token, fromAccount }: { token: string;
       lastStatus.current = next.status;
       setOrder(next);
       if (data.store) setStore(data.store);
+      setEta(data.eta ?? null);
       setReview(data.review ?? null);
       if (knownDevice) addOrderToken(token);
       setError('');
@@ -232,12 +234,15 @@ export default function OrderStatusView({ token, fromAccount }: { token: string;
               </>
             )}
           </div>
-          {store && !finished && (
-            <div className="shrink-0 pt-1">
-              <OpenSign isOpen={store.isOpen} onClick={() => setClosedOpen(true)} />
-            </div>
-          )}
+          {!finished && <OrderEta accepted={order.status !== 'new'} target={eta?.target ?? null} />}
         </div>
+
+        {/* Closed sign stays reachable while waiting on Johnny (it shows when he's back). */}
+        {store && !finished && order.status === 'new' && !store.isOpen && (
+          <div className="flex justify-end -mt-2">
+            <OpenSign isOpen={store.isOpen} onClick={() => setClosedOpen(true)} />
+          </div>
+        )}
 
         {order.status === 'delivered' && <ReviewCard token={token} review={review} onSaved={setReview} />}
 
@@ -436,6 +441,38 @@ export default function OrderStatusView({ token, fromAccount }: { token: string;
 }
 
 /** This page is step 4 (DELIVERY); the bar fills all the way once delivered. */
+/** ORDER ETA (top right). Waiting until accepted, then a countdown to the padded estimate. */
+function OrderEta({ accepted, target }: { accepted: boolean; target: string | null }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!target) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [target]);
+  const left = target ? Math.max(0, Math.round((new Date(target).getTime() - now) / 1000)) : 0;
+  const h = Math.floor(left / 3600);
+  const m = Math.floor((left % 3600) / 60);
+  const sec = left % 60;
+  const clock = h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`;
+  return (
+    <div className="shrink-0 text-right pt-0.5 min-w-[6.5rem]">
+      <div className="text-xs text-slate tracking-widest whitespace-nowrap">ORDER ETA</div>
+      {accepted && target ? (
+        <>
+          <div className="text-2xl font-bold mt-1 tabular leading-tight" aria-live="off">
+            {left > 0 ? clock : <span className="text-base tracking-wider whitespace-nowrap">ANY MINUTE</span>}
+          </div>
+          <div className="text-[10px] font-bold italic text-jdred tracking-wider mt-0.5 whitespace-nowrap">ESTIMATE ONLY</div>
+        </>
+      ) : accepted ? (
+        <div className="text-xs font-bold tracking-widest text-jdgreen mt-1.5 whitespace-nowrap">CONFIRMED</div>
+      ) : (
+        <div className="text-xs font-bold tracking-widest text-[#f5b342] mt-1.5 whitespace-nowrap">WAITING TO ACCEPT</div>
+      )}
+    </div>
+  );
+}
+
 function Shell({ children, delivered }: { children: React.ReactNode; delivered?: boolean }) {
   return (
     <>
@@ -443,7 +480,7 @@ function Shell({ children, delivered }: { children: React.ReactNode; delivered?:
         <OrderHeader />
         <ProgressBar step={3} currentDone={delivered} />
       </div>
-      <main className="max-w-2xl mx-auto px-4 pt-5 pb-16">{children}</main>
+      <main className="tabular max-w-2xl mx-auto px-4 pt-5 pb-[calc(4rem+env(safe-area-inset-bottom))]">{children}</main>
     </>
   );
 }

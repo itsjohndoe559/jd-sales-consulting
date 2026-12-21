@@ -103,6 +103,32 @@ export async function POST(req: NextRequest) {
 
   const sb = supabaseServer();
 
+  // Idempotency: the page sends one key per checkout attempt. A double tap or
+  // a retry after a dropped connection returns the SAME order instead of
+  // placing a second one. (Needs supabase/order-upgrades.sql; without the
+  // column this quietly does nothing.)
+  const idemKey =
+    typeof body.idempotency_key === 'string' && /^[A-Za-z0-9-]{16,64}$/.test(body.idempotency_key)
+      ? body.idempotency_key
+      : null;
+  async function existingFor(key: string) {
+    const { data } = await sb
+      .from('orders')
+      .select('public_token, order_number, customer_id')
+      .eq('idempotency_key', key)
+      .maybeSingle();
+    return data as { public_token: string; order_number: number; customer_id: string | null } | null;
+  }
+  async function replay(prev: { public_token: string; order_number: number; customer_id: string | null }) {
+    const res = NextResponse.json({ token: prev.public_token, order_number: prev.order_number });
+    if (prev.customer_id) await setCustomerCookie(res, prev.customer_id);
+    return res;
+  }
+  if (idemKey) {
+    const prev = await existingFor(idemKey).catch(() => null);
+    if (prev) return replay(prev);
+  }
+
   // Basic flood protection (serverless, so it lives in the database).
   const tenMinAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
   const [{ count: phoneCount }, { count: allCount }] = await Promise.all([
@@ -203,14 +229,24 @@ export async function POST(req: NextRequest) {
       payment_method: payment.method,
       ...(customer_id ? { customer_id } : {}),
   };
-  let { data: order, error } = await sb
-    .from('orders')
-    .insert({ ...row, discounts: pricing.discounts })
-    .select('order_number, created_at')
-    .single();
-  if (error && /discounts/i.test(error.message)) {
-    // orders.discounts column not added yet (supabase/bundles.sql) - still take the order.
-    ({ data: order, error } = await sb.from('orders').insert(row).select('order_number, created_at').single());
+  // Try with every optional column, dropping any the database doesn't have
+  // yet (orders.discounts: bundles.sql, orders.idempotency_key: order-upgrades.sql).
+  const extras: Record<string, unknown> = { discounts: pricing.discounts };
+  if (idemKey) extras.idempotency_key = idemKey;
+  let order: { order_number: number; created_at: string } | null = null;
+  let error: { message: string; code?: string } | null = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    ({ data: order, error } = await sb.from('orders').insert({ ...row, ...extras }).select('order_number, created_at').single());
+    if (!error) break;
+    if (error.code === '23505' && idemKey) {
+      // Same key landed twice at once - hand back the order that won.
+      const prev = await existingFor(idemKey).catch(() => null);
+      if (prev) return replay(prev);
+      break;
+    }
+    const missing = Object.keys(extras).find((k) => new RegExp(k, 'i').test(error!.message));
+    if (!missing) break;
+    delete extras[missing];
   }
 
   if (error || !order) {

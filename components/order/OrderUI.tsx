@@ -2,10 +2,14 @@
 
 // Small shared UI pieces for the customer /order screens.
 
-import { useEffect } from 'react';
+import { forwardRef, useEffect, useRef, useState } from 'react';
 import { SHOP_PHONE, SHOP_SNAPCHAT, SHOP_SNAPCHAT_URL, formatPhone, formatBackAt as formatBackAtShared } from '@/lib/orders';
 
-/** Bottom sheet (cart, flavors). Locks page scroll while open; Esc closes. */
+/**
+ * Bottom sheet (cart, flavors). Slides with CSS transitions (so it reverses
+ * smoothly if tapped again mid-way), drag the grabber / header down to
+ * dismiss like iOS. Locks page scroll while open; Esc closes.
+ */
 export function Sheet({
   open,
   onClose,
@@ -19,6 +23,32 @@ export function Sheet({
   children: React.ReactNode;
   footer?: React.ReactNode;
 }) {
+  const [mounted, setMounted] = useState(open);
+  const [shown, setShown] = useState(false);
+  const [dragY, setDragY] = useState(0);
+  const drag = useRef<{ y: number; t: number; lastY: number; lastT: number } | null>(null);
+  // Keep showing the last content while it slides away (callers often clear their data on close).
+  const last = useRef({ title, children, footer });
+  if (open) last.current = { title, children, footer };
+  const view = open ? { title, children, footer } : last.current;
+
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      setDragY(0);
+      // Two frames so the closed position paints first, then it slides up.
+      let r2 = 0;
+      const r1 = requestAnimationFrame(() => (r2 = requestAnimationFrame(() => setShown(true))));
+      return () => {
+        cancelAnimationFrame(r1);
+        cancelAnimationFrame(r2);
+      };
+    }
+    setShown(false);
+    const t = setTimeout(() => setMounted(false), 320);
+    return () => clearTimeout(t);
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     const prev = document.body.style.overflow;
@@ -31,25 +61,73 @@ export function Sheet({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  const onDown = (e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest('button')) return; // the X still taps normally
+    drag.current = { y: e.clientY, t: e.timeStamp, lastY: e.clientY, lastT: e.timeStamp };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const onMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    const dy = e.clientY - d.y;
+    // Pulling up past the top resists; down follows the finger.
+    setDragY(dy > 0 ? dy : dy / 6);
+    d.lastY = e.clientY;
+    d.lastT = e.timeStamp;
+  };
+  const onUp = (e: React.PointerEvent) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d) return;
+    const dy = e.clientY - d.y;
+    const velocity = (e.clientY - d.lastY) / Math.max(1, e.timeStamp - d.lastT); // px per ms
+    if (dy > 110 || (dy > 30 && velocity > 0.45)) onClose();
+    else setDragY(0);
+  };
+
+  if (!mounted) return null;
+  const dragging = drag.current !== null;
+  const ease = 'cubic-bezier(.32,.72,0,1)';
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center" role="dialog" aria-modal="true">
-      <button aria-label="Close" onClick={onClose} className="absolute inset-0 bg-black/60 animate-[fadeIn_.15s_ease-out]" />
-      <div className="relative w-full sm:max-w-lg max-h-[88vh] flex flex-col bg-[#16181C] border border-line rounded-t-2xl sm:rounded-2xl shadow-2xl animate-[sheetUp_.2s_ease-out]">
-        <div className="flex items-center justify-between gap-3 px-4 pt-3 pb-2">
-          <div className="min-w-0 flex-1">{title}</div>
-          <button
-            onClick={onClose}
-            aria-label="Close"
-            className="w-9 h-9 rounded-full bg-paper text-slate hover:text-white flex items-center justify-center shrink-0"
-          >
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden="true">
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
-          </button>
+      <button
+        aria-label="Close"
+        onClick={onClose}
+        className="absolute inset-0 bg-black/60"
+        style={{ opacity: shown ? Math.max(0.35, 1 - dragY / 500) : 0, transition: dragging ? 'none' : `opacity .3s ${ease}` }}
+      />
+      <div
+        className="tabular relative w-full sm:max-w-lg max-h-[88vh] flex flex-col bg-[#16181C] border border-line rounded-t-2xl sm:rounded-2xl shadow-2xl will-change-transform"
+        style={{
+          transform: shown ? `translateY(${dragY}px)` : 'translateY(calc(100% + 24px))',
+          transition: dragging ? 'none' : `transform .32s ${ease}`,
+        }}
+      >
+        <div
+          className="touch-none select-none cursor-grab active:cursor-grabbing"
+          onPointerDown={onDown}
+          onPointerMove={onMove}
+          onPointerUp={onUp}
+          onPointerCancel={onUp}
+        >
+          <div className="flex justify-center pt-2 sm:hidden" aria-hidden="true">
+            <span className="w-10 h-1.5 rounded-full bg-white/20" />
+          </div>
+          <div className="flex items-center justify-between gap-3 px-4 pt-2 sm:pt-3 pb-2">
+            <div className="min-w-0 flex-1">{view.title}</div>
+            <button
+              onClick={onClose}
+              aria-label="Close"
+              className="w-10 h-10 -mr-1 rounded-full bg-paper text-slate hover:text-white flex items-center justify-center shrink-0"
+            >
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          </div>
         </div>
-        <div className="overflow-y-auto px-4 pb-4">{children}</div>
-        {footer && <div className="border-t border-line px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">{footer}</div>}
+        <div className="overflow-y-auto overscroll-contain px-4 pb-4">{view.children}</div>
+        {view.footer && <div className="border-t border-line px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">{view.footer}</div>}
       </div>
     </div>
   );
@@ -93,7 +171,7 @@ export function Stepper({
         onClick={() => onChange(qty - 1)}
         disabled={qty <= 0}
         aria-label={`Remove One ${label}`}
-        className={`${btn} rounded-full bg-ink leading-none disabled:opacity-30`}
+        className={`${btn} relative rounded-full bg-ink leading-none disabled:opacity-30 after:absolute after:-inset-1.5 after:content-[''] active:scale-90 transition-transform`}
       >
         −
       </button>
@@ -102,7 +180,7 @@ export function Stepper({
         onClick={() => onChange(qty + 1)}
         disabled={qty >= max}
         aria-label={`Add One ${label}`}
-        className={`${btn} rounded-full bg-ink leading-none disabled:opacity-30`}
+        className={`${btn} relative rounded-full bg-ink leading-none disabled:opacity-30 after:absolute after:-inset-1.5 after:content-[''] active:scale-90 transition-transform`}
       >
         +
       </button>
@@ -271,18 +349,43 @@ export function Price({ price, oldPrice, muted }: { price: number; oldPrice?: nu
   );
 }
 
-export function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+export const Chip = forwardRef<
+  HTMLButtonElement,
+  { active: boolean; onClick: () => void; children: React.ReactNode; glide?: boolean }
+>(function Chip({ active, onClick, children, glide }, ref) {
+  // With `glide`, the red fill is a separate pill (GlidePill) that slides between chips.
   return (
     <button
+      ref={ref}
       onClick={onClick}
       aria-pressed={active}
       title={typeof children === 'string' ? children : undefined}
-      className={`min-w-0 h-9 px-1 min-[380px]:px-1.5 rounded-full text-[11px] min-[380px]:text-[13px] font-medium border truncate transition-colors ${
-        active ? 'bg-jdred border-jdred text-white' : 'border-line text-slate hover:text-white'
+      className={`relative z-[1] min-w-0 h-9 px-1 min-[380px]:px-1.5 rounded-full text-[11px] min-[380px]:text-[13px] font-medium border truncate transition-colors duration-300 ${
+        active
+          ? glide
+            ? 'border-transparent text-white'
+            : 'bg-jdred border-jdred text-white'
+          : 'border-line text-slate hover:text-white'
       }`}
     >
       {children}
     </button>
+  );
+});
+
+/** The red pill behind the active chip; glides to the next one instead of jumping. */
+export function GlidePill({ rect }: { rect: { left: number; width: number; on: boolean } | null }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute top-0 h-9 rounded-full bg-jdred pointer-events-none"
+      style={{
+        left: rect?.left ?? 0,
+        width: rect?.width ?? 0,
+        opacity: rect?.on ? 1 : 0,
+        transition: 'left .35s cubic-bezier(.32,.72,0,1), width .35s cubic-bezier(.32,.72,0,1), opacity .2s ease',
+      }}
+    />
   );
 }
 

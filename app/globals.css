@@ -116,3 +116,33 @@ textarea {
 }
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* /order step slides (components/order/OrderForm.tsx stepTransition) */
+.order-vt-header { view-transition-name: order-header; }
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: .32s;
+  animation-timing-function: cubic-bezier(.32, .72, 0, 1);
+}
+html[data-step-dir='forward']::view-transition-old(root) { animation-name: vtOutLeft; }
+html[data-step-dir='forward']::view-transition-new(root) { animation-name: vtInRight; }
+html[data-step-dir='back']::view-transition-old(root) { animation-name: vtOutRight; }
+html[data-step-dir='back']::view-transition-new(root) { animation-name: vtInLeft; }
+@keyframes vtOutLeft { to { opacity: 0; transform: translateX(-28px); } }
+@keyframes vtInRight { from { opacity: 0; transform: translateX(28px); } }
+@keyframes vtOutRight { to { opacity: 0; transform: translateX(28px); } }
+@keyframes vtInLeft { from { opacity: 0; transform: translateX(-28px); } }
+
+/* /order skeleton handoff: real cards rise into the skeleton's spots */
+@keyframes menuIn {
+  from { opacity: 0; transform: translateY(8px) scale(.985); }
+  to { opacity: 1; transform: none; }
+}
+.menu-in { animation: menuIn .42s cubic-bezier(.32, .72, 0, 1) both; animation-delay: var(--d, 0ms); }
+.card.favorite-glow.menu-in {
+  animation: menuIn .42s cubic-bezier(.32, .72, 0, 1) both var(--d, 0ms), favoriteGlow 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu-in { animation: none !important; }
+  .card.favorite-glow.menu-in { animation: none !important; }
+}
