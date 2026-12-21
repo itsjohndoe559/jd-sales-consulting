@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { money } from '@/lib/format';
-import { rankBySkuThenName } from '@/lib/search';
+import { rankMenuSearch } from '@/lib/search';
 import { addOrderToken } from '@/lib/orderHistory';
 import {
   CATEGORY_SLOTS,
@@ -351,7 +351,11 @@ export default function OrderForm() {
     else if (typeof filter === 'number') list = list.filter((m) => m.category === filter);
     // The menu arrives A-Z (sold out last); search ranking or a price sort
     // reorders it, but sold out always stays at the end.
-    if (query.trim()) list = rankBySkuThenName(list, query, () => '', (m) => m.tag);
+    if (query.trim()) {
+      // Typo-friendly, item names only; ties follow this customer's order.
+      const pos = new Map(rankOrder.map((sku, i) => [sku, i]));
+      list = rankMenuSearch(list, query, (m) => m.tag, (m) => pos.get(m.sku) ?? Number.MAX_SAFE_INTEGER);
+    }
     if (sort !== 'az') {
       list = [...list].sort((a, b) => (sort === 'asc' ? a.price - b.price : b.price - a.price) || a.tag.localeCompare(b.tag));
     }
