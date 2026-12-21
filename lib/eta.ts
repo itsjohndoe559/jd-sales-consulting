@@ -41,3 +41,33 @@ export function ordersAhead(acceptedAt: string, others: QueueRow[]) {
     return done.every((t) => t > mine);
   }).length;
 }
+
+// ---------------------------------------------------------------------------
+// Once ON THE WAY: switch to Johnny's real drive time.
+// ETA = on-the-way time + his average On The Way -> Delivered time (same
+// city if there are enough runs there, else every city), + a small buffer,
+// rounded up to 5 minutes. Too little history = keep the queue estimate.
+// ---------------------------------------------------------------------------
+
+export const DRIVE_LOOKBACK_DAYS = 60;
+export const DRIVE_MIN_SAMPLES = 5; // need this many delivered runs to trust an average
+export const DRIVE_BUFFER_MIN = 10; // padding on top of the average
+const DRIVE_VALID_MIN = [2, 180]; // ignore taps that weren't real drives (instant, or forgotten for hours)
+
+export type DriveSample = { city: string; on_the_way_at: string | null; delivered_at: string | null };
+
+function driveMinutes(rows: DriveSample[]) {
+  return rows
+    .map((r) => (r.on_the_way_at && r.delivered_at ? (new Date(r.delivered_at).getTime() - new Date(r.on_the_way_at).getTime()) / 60_000 : NaN))
+    .filter((m) => m >= DRIVE_VALID_MIN[0] && m <= DRIVE_VALID_MIN[1]);
+}
+
+/** Minutes from On The Way to the padded ETA, or null if there isn't enough history yet. */
+export function onTheWayMinutes(samples: DriveSample[], city: string): number | null {
+  const sameCity = driveMinutes(samples.filter((s) => s.city === city));
+  const all = driveMinutes(samples);
+  const use = sameCity.length >= DRIVE_MIN_SAMPLES ? sameCity : all.length >= DRIVE_MIN_SAMPLES ? all : null;
+  if (!use) return null;
+  const avg = use.reduce((s, m) => s + m, 0) / use.length;
+  return Math.ceil((avg + DRIVE_BUFFER_MIN) / 5) * 5;
+}

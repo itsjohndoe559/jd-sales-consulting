@@ -8,7 +8,24 @@ import { toPublicOrder } from '@/lib/ordersData';
 import { getStoreStatus } from '@/lib/storeStatus';
 import { reviewsFor } from '@/lib/reviews';
 import type { Order } from '@/lib/orders';
-import { ETA_QUEUE_WINDOW_HOURS, etaMinutes, ordersAhead } from '@/lib/eta';
+import { DRIVE_LOOKBACK_DAYS, ETA_QUEUE_WINDOW_HOURS, etaMinutes, onTheWayMinutes, ordersAhead, type DriveSample } from '@/lib/eta';
+
+// Johnny's recent delivered runs (for the On The Way ETA), cached a few minutes - the status page polls.
+let driveCache: { at: number; rows: DriveSample[] } | null = null;
+async function recentDrives(sb: ReturnType<typeof supabaseServer>): Promise<DriveSample[]> {
+  if (driveCache && Date.now() - driveCache.at < 10 * 60_000) return driveCache.rows;
+  const since = new Date(Date.now() - DRIVE_LOOKBACK_DAYS * 86_400_000).toISOString();
+  const { data, error } = await sb
+    .from('orders')
+    .select('city, on_the_way_at, delivered_at')
+    .eq('status', 'delivered')
+    .gte('delivered_at', since)
+    .not('on_the_way_at', 'is', null)
+    .limit(1000);
+  if (error) throw new Error(error.message);
+  driveCache = { at: Date.now(), rows: (data ?? []) as DriveSample[] };
+  return driveCache.rows;
+}
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -45,6 +62,13 @@ export async function GET(_req: NextRequest, { params }: { params: { token: stri
       const minutes = etaMinutes(ordersAhead(order.accepted_at, queue ?? []), order.city);
       eta = { target: new Date(new Date(order.accepted_at).getTime() + minutes * 60_000).toISOString() };
     } catch {}
+    // On The Way: switch to his real average drive time (keeps the queue estimate if there isn't enough history).
+    if (order.status === 'on_the_way' && order.on_the_way_at) {
+      try {
+        const drive = onTheWayMinutes(await recentDrives(sb), order.city);
+        if (drive !== null) eta = { target: new Date(new Date(order.on_the_way_at).getTime() + drive * 60_000).toISOString() };
+      } catch {}
+    }
   }
   const review = order.status === 'delivered' ? (await reviewsFor([order.id])).get(order.id) ?? null : null;
   return NextResponse.json(
