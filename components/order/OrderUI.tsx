@@ -496,9 +496,9 @@ export function ContactInput({
 }) {
   const isPhone = type === 'phone';
   const opts: { t: 'phone' | 'ig' | 'snap'; label: string }[] = [
+    { t: 'snap', label: 'Snapchat' },
     { t: 'phone', label: 'Phone' },
     { t: 'ig', label: 'Instagram' },
-    { t: 'snap', label: 'Snapchat' },
   ];
   return (
     <div className={`flex items-center gap-1 bg-paper border border-line rounded-lg pl-3 pr-1.5 focus-within:border-slate ${className}`}>

@@ -90,7 +90,7 @@ type Draft = {
   notes: string;
 };
 
-const EMPTY_DRAFT: Draft = { cart: {}, name: '', city: '', street: '', contactType: 'phone', phone: '', notes: '' };
+const EMPTY_DRAFT: Draft = { cart: {}, name: '', city: '', street: '', contactType: 'snap', phone: '', notes: '' };
 
 function splitKey(key: string) {
   const i = key.indexOf('::');
@@ -203,7 +203,7 @@ export default function OrderForm() {
       await fetch('/api/order/account/logout', { method: 'POST' });
     } catch {}
     setAccount(null);
-    setD((prev) => ({ ...prev, name: '', phone: '', contactType: 'phone' }));
+    setD((prev) => ({ ...prev, name: '', phone: '', contactType: 'snap' }));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
