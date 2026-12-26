@@ -214,6 +214,8 @@ export default function OrderForm() {
       const raw = sessionStorage.getItem(DRAFT_KEY);
       if (raw) draft = { ...EMPTY_DRAFT, ...JSON.parse(raw) };
     } catch {}
+    // Nothing typed yet = start on Snapchat (older saved carts still say Phone).
+    if (!draft.phone.trim()) draft = { ...draft, contactType: 'snap' };
     setD(draft);
 
     fetch('/api/order/menu', { cache: 'no-store' })
