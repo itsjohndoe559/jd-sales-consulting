@@ -443,7 +443,7 @@ function Shell({ children, delivered }: { children: React.ReactNode; delivered?:
         <OrderHeader />
         <ProgressBar step={3} currentDone={delivered} />
       </div>
-      <main className="tabular max-w-2xl mx-auto px-4 pt-5 pb-[calc(4rem+env(safe-area-inset-bottom))]">{children}</main>
+      <main className="relative z-[1] tabular max-w-2xl mx-auto px-4 pt-5 pb-[calc(4rem+env(safe-area-inset-bottom))]">{children}</main>
     </>
   );
 }

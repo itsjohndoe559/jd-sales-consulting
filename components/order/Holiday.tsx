@@ -1,10 +1,10 @@
 // Seasonal decorations for the customer /order site, picked by HOLIDAY_THEME
 // in lib/orders.ts ('newyear' | 'christmas' | null). Purely visual: no
-// pointer events, no layout changes beyond the thin strip under the header
-// top and the New Year countdown line.
+// pointer events, no layout changes beyond the thin strip at the header top.
+// The New Year bomb timer (NewYearCountdown.tsx) sits at the top of the menu.
 
 import { activeTheme } from '@/lib/orders';
-import NewYearCountdown from './NewYearCountdown';
+import Fireworks from './Fireworks';
 
 // ---------------------------------------------------------------------------
 // Pickers used by the layout / header (they choose the right theme's piece)
@@ -14,21 +14,15 @@ import NewYearCountdown from './NewYearCountdown';
 export function HolidayStrip() {
   const t = activeTheme();
   if (t === 'christmas') return <ChristmasLights />;
-  if (t === 'newyear')
-    return (
-      <>
-        <NewYearStars />
-        <NewYearCountdown />
-      </>
-    );
+  if (t === 'newyear') return <NewYearStars />;
   return null;
 }
 
-/** Full-page layer (snow, or fireworks + confetti). */
+/** Full-page layer (snow, or canvas fireworks that start once the menu is up). */
 export function HolidayBackdrop() {
   const t = activeTheme();
   if (t === 'christmas') return <Snowfall />;
-  if (t === 'newyear') return <NewYearSky />;
+  if (t === 'newyear') return <Fireworks />;
   return null;
 }
 
@@ -50,7 +44,6 @@ export function holidayBarClass() {
 // New Year
 // ---------------------------------------------------------------------------
 
-const NY_COLORS = ['#F5C542', '#FFE9A8', '#E5E7EB', '#C8202F', '#1FAE74', '#7FB2FF'];
 const rand = (i: number, n: number) => ((i * 9301 + n * 49297) % 233280) / 233280;
 
 /** Row of twinkling gold + silver stars across the top of the header. */
@@ -80,82 +73,6 @@ function NewYearStars() {
           );
         })}
       </div>
-    </div>
-  );
-}
-
-/** Fireworks bursting up top + slow confetti over the page. */
-function NewYearSky() {
-  const bursts = [
-    { left: 14, top: 18, size: 90, color: '#F5C542', dur: 6.5, delay: 0.4 },
-    { left: 78, top: 12, size: 110, color: '#7FB2FF', dur: 7.5, delay: 2.6 },
-    { left: 52, top: 30, size: 80, color: '#FF6B6B', dur: 8.5, delay: 4.8 },
-    { left: 30, top: 8, size: 70, color: '#E5E7EB', dur: 9, delay: 6.4 },
-    { left: 88, top: 34, size: 75, color: '#3DDC97', dur: 7, delay: 3.7 },
-  ];
-  const confetti = Array.from({ length: 30 }, (_, i) => ({
-    left: rand(i, 1) * 100,
-    w: 4 + rand(i, 2) * 4,
-    h: 6 + rand(i, 3) * 6,
-    duration: 10 + rand(i, 4) * 10,
-    delay: -rand(i, 5) * 20,
-    drift: (rand(i, 6) - 0.5) * 80,
-    spin: (rand(i, 7) > 0.5 ? 1 : -1) * (360 + Math.round(rand(i, 8) * 540)),
-    color: NY_COLORS[i % NY_COLORS.length],
-    round: i % 4 === 0,
-  }));
-  return (
-    <div className="fixed inset-0 z-20 pointer-events-none overflow-hidden" aria-hidden="true">
-      {bursts.map((b, i) => (
-        <div
-          key={`b${i}`}
-          className="ny-burst absolute"
-          style={
-            {
-              left: `${b.left}%`,
-              top: `${b.top}%`,
-              '--r': `${b.size / 2}px`,
-              '--c': b.color,
-              animationDuration: `${b.dur}s`,
-              animationDelay: `${b.delay}s`,
-            } as React.CSSProperties
-          }
-        >
-          <span className="ny-flash" style={{ animationDuration: `${b.dur}s`, animationDelay: `${b.delay}s` }} />
-          {Array.from({ length: 14 }).map((_, k) => (
-            <span
-              key={k}
-              className="ny-spark"
-              style={
-                {
-                  '--a': `${(360 / 14) * k}deg`,
-                  animationDuration: `${b.dur}s`,
-                  animationDelay: `${b.delay}s`,
-                } as React.CSSProperties
-              }
-            />
-          ))}
-        </div>
-      ))}
-      {confetti.map((c, i) => (
-        <span
-          key={`c${i}`}
-          className={`ny-confetti absolute -top-4 ${c.round ? 'rounded-full' : 'rounded-[1px]'}`}
-          style={
-            {
-              left: `${c.left}%`,
-              width: c.round ? c.w : c.w,
-              height: c.round ? c.w : c.h,
-              background: c.color,
-              opacity: 0.75,
-              animationDuration: `${c.duration}s`,
-              animationDelay: `${c.delay}s`,
-              '--drift': `${c.drift}px`,
-              '--spin': `${c.spin}deg`,
-            } as React.CSSProperties
-          }
-        />
-      ))}
     </div>
   );
 }

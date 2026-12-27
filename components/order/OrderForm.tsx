@@ -29,6 +29,7 @@ import MiniMap from './MiniMap';
 import AccountCard, { LogInButton, LoginSheet } from './AccountCard';
 import type { AccountOrderLine, AccountView } from '@/lib/customers';
 import { useMenuSignals } from './useMenuSignals';
+import NewYearTimer from './NewYearCountdown';
 import {
   Chip,
   ContactInput,
@@ -170,6 +171,8 @@ export default function OrderForm() {
     // Keep the first featured order for the visit so items don't shuffle while browsing.
     if (Array.isArray(res.featured)) setFeatured((prev) => (prev.length ? prev : res.featured!));
     const items = res.menu.map((m) => ({ ...m, flavors: Array.isArray(m.flavors) ? m.flavors : [] }));
+    // Menu is up: seasonal effects (fireworks) may start now, never before.
+    window.dispatchEvent(new Event('jd-menu-ready'));
     setMenu(items);
     if (res.store) setStore(res.store);
     setD((prev) => ({ ...prev, cart: sanitizeCart(prev.cart, items) }));
@@ -598,9 +601,10 @@ export default function OrderForm() {
         />
       </div>
 
-      <main className="tabular max-w-2xl mx-auto px-4 pt-5 pb-[calc(9rem+env(safe-area-inset-bottom))]">
+      <main data-order-menu className="relative z-[1] tabular max-w-2xl mx-auto px-4 pt-5 pb-[calc(9rem+env(safe-area-inset-bottom))]">
         {step === 'items' && (
           <>
+            <NewYearTimer />
             {account && (
               <AccountCard
                 account={account}
