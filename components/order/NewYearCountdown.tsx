@@ -1,8 +1,7 @@
 'use client';
 
-// New Year bomb-timer panel for /order: red LED digits counting down to
-// midnight Jan 1 Pacific (NEW_YEAR_AT in lib/orders.ts), blinking ARMED
-// light, wires. Last minute pulses, last 10 seconds shake. At zero it turns
+// New Year countdown panel for /order: red LED digits counting down to
+// midnight Jan 1 Pacific (NEW_YEAR_AT in lib/orders.ts). Last minute pulses, last 10 seconds shake. At zero it turns
 // into HAPPY NEW YEAR and fires the fireworks finale ('jd-new-year').
 // Clock is the visitor's, so it renders after mount; the panel keeps its
 // height from the first paint so nothing jumps.
@@ -100,29 +99,12 @@ export default function NewYearTimer() {
         style={{ backgroundImage: 'repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0 1px, transparent 1px 3px)' }}
         aria-hidden="true"
       />
-      {/* wires */}
-      <svg className="absolute left-0 top-0 h-full w-7 opacity-90" viewBox="0 0 28 92" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M-2 14 C 12 18, 6 40, 18 46" stroke="#C8202F" strokeWidth="2.4" fill="none" strokeLinecap="round" />
-        <path d="M-2 46 C 10 46, 8 52, 18 50" stroke="#3B82F6" strokeWidth="2.4" fill="none" strokeLinecap="round" />
-        <path d="M-2 80 C 12 74, 6 56, 18 54" stroke="#F5C542" strokeWidth="2.4" fill="none" strokeLinecap="round" />
-        <rect x="16" y="42" width="8" height="12" rx="2" fill="#2a2d33" />
-      </svg>
 
-      <div className="relative flex items-center justify-between h-full pl-6 pr-1">
-        <div className="flex flex-col items-start gap-1.5">
-          <div className="flex items-center gap-1.5">
-            <span
-              className="w-2 h-2 rounded-full bg-[#ff3347]"
-              style={{ opacity: tick ? 1 : 0.2, boxShadow: tick ? '0 0 8px #ff3347' : 'none' }}
-              aria-hidden="true"
-            />
-            <span className="text-[9px] font-bold tracking-[0.25em] text-[#ff3347]">ARMED</span>
-          </div>
-          <div className="text-[10px] font-extrabold tracking-[0.2em] text-[#F5C542] leading-tight">
-            NEW YEAR
-            <br />
-            {YEAR}
-          </div>
+      <div className="relative flex items-center justify-between gap-3 h-full pl-2 pr-1">
+        <div className="shrink-0 text-[10px] font-extrabold tracking-[0.15em] text-[#F5C542] leading-tight">
+          NEW YEAR
+          <br />
+          {YEAR}
         </div>
 
         <div className={`flex items-center gap-1 min-[380px]:gap-1.5 ${lastMinute ? 'ny-pulse' : ''}`}>
