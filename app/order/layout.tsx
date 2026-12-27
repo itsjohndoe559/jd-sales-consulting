@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Snowfall } from '@/components/order/Holiday';
+import { HolidayBackdrop } from '@/components/order/Holiday';
 
 export const metadata: Metadata = {
   title: 'Order Delivery | JD Sales',
@@ -17,7 +17,7 @@ export const viewport: Viewport = {
 export default function OrderLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen">
-      <Snowfall />
+      <HolidayBackdrop />
       {children}
     </div>
   );

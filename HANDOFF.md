@@ -16,7 +16,7 @@ This is the entry point for a new Claude Code session on the JD Sales dashboard.
 - **Previously no pending SQL.** Everything shipped 12/14-12/15 needed no database changes. Possibly un-run: `bundles.sql` (if bundle discounts aren't saving on orders, re-run it; it's safe to re-run).
 - **Shipped 12/14-12/15/26** (details in CONTEXT.md):
   - Docs rewrite (CONTEXT.md, README, this file).
-  - **Christmas theme** on `/order` (lights, snow, Santa hat, candy-cane progress bar). Turn off after the holidays with `HOLIDAY_THEME = false` in lib/orders.ts.
+  - **Christmas theme** on `/order` (lights, snow, Santa hat, candy-cane progress bar). Now `HOLIDAY_THEME = 'newyear'` (turns itself off after Jan 1); set `'christmas'` next December.
   - Shop phone is now **(559) 306-6338**. Sale items show **PRICE DROP** (chip is still DEALS).
   - City dropdown reads "Visalia (FREE)" / "Hanford ($25)", cheapest first, built from `DELIVERY_AREAS`.
   - **Smart menu:** logged-in customer's #1 item glows yellow; first load (no filter/search/sort) is curated: favorite, then their past buys, then a profit + slow-mover order (`getFeaturedOrder()`). Any chip/search/sort = plain A-Z / price.
@@ -71,7 +71,7 @@ This is the entry point for a new Claude Code session on the JD Sales dashboard.
 | Customer tiers (rule `computeTiers`, labels) | `lib/tiers.ts`, chip `components/TierChip.tsx`, order admin `markTiers()` in `lib/ordersData.ts` |
 | Admin UI kit (Panel, Segmented, Tabs, Switch, Menu, Button, Field/Input/Select, Modal, MetricsBar, StatPill, Chip, Notice, Icon, ...) - used by every dashboard page | `components/admin/ui.tsx`, server-safe constants (btnCls, inputCls, table classes, CHART / chartTip) in `components/admin/styles.ts`, `.panel` in `app/globals.css` |
 | Smart menu: personal order (math `lib/menuRank.ts`, server `personalMenu()` -> `account.menuOrder` via `accountView()`), business order `getFeaturedOrder()`, People Also Get `getAlsoGet()` | `lib/ordersData.ts`, `app/api/order/menu/route.ts`, `lib/customers.ts` |
-| Christmas theme | `components/order/Holiday.tsx`, `HOLIDAY_THEME` in `lib/orders.ts` |
+| Seasonal theme (New Year / Christmas) | `components/order/Holiday.tsx`, `NewYearCountdown.tsx`, `HOLIDAY_THEME` in `lib/orders.ts` |
 | Inventory "Order Page" panel (tag, photo, show on /order, deal + old price, 2 For bundle, category, flavors) | `components/OrderPageForm.tsx` (used by `components/InventoryTable.tsx`, mobile + desktop) -> PATCH `app/api/products/route.ts` |
 | Open/closed sign | `lib/storeStatus.ts`, `components/StoreStatusToggle.tsx`, `/api/store-status` |
 | Live polling for admin | `hooks/useLiveOrders.ts` |
@@ -115,6 +115,6 @@ select sku, sum(change) as on_hand from inventory_adjustments where sku = 'PH' g
 - Customer text-message status updates (true push isn't possible on iPhone outside home-screen web apps).
 - Permanent in-site "Consultant Report" date-range generator (see CONTEXT.md section 9).
 - Customer reorder nudge on /order ("It's been 9 days - run it back?") - he said good future idea, not now.
-- Turn off the Christmas theme after the holidays (`HOLIDAY_THEME = false`).
+- New Year theme turns itself off after Jan 1 2027 Pacific. Next year: update `NEW_YEAR_AT` / `NEW_YEAR_THEME_ENDS`, and set `HOLIDAY_THEME = 'christmas'` for December.
 
 Ask Dominic before starting any of these.

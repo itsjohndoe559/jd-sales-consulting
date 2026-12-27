@@ -198,10 +198,24 @@ export const SHOP_SNAPCHAT_URL = `https://www.snapchat.com/add/${SHOP_SNAPCHAT}`
 export const SHOP_PHONE = '5593066338';
 
 /**
- * Christmas look on the customer /order site (lights, snow, Santa hat,
- * candy-cane progress bar). Flip to false after the holidays.
+ * Seasonal look on the customer /order site (components/order/Holiday.tsx):
+ * - 'newyear': gold stars strip, fireworks + confetti, party hat on the J,
+ *   gold progress bar, countdown to midnight Pacific. Turns itself off after
+ *   NEW_YEAR_THEME_ENDS (end of New Year's Day, Pacific).
+ * - 'christmas': lights, snow, Santa hat, candy-cane progress bar.
+ * - null: no theme.
  */
-export const HOLIDAY_THEME = true;
+export const HOLIDAY_THEME: 'newyear' | 'christmas' | null = 'newyear';
+/** Midnight Jan 1 2027 in America/Los_Angeles (PST = UTC-8). */
+export const NEW_YEAR_AT = '2027-01-01T08:00:00Z';
+/** New Year theme switches itself off at the end of Jan 1 Pacific. */
+export const NEW_YEAR_THEME_ENDS = '2027-01-02T08:00:00Z';
+
+/** Which seasonal theme is showing right now. */
+export function activeTheme(now = Date.now()): 'newyear' | 'christmas' | null {
+  if (HOLIDAY_THEME === 'newyear' && now >= new Date(NEW_YEAR_THEME_ENDS).getTime()) return null;
+  return HOLIDAY_THEME;
+}
 
 /** Menu badge for items on sale (the filter chip is still DEALS). */
 export const SALE_BADGE_LABEL = 'PRICE DROP';

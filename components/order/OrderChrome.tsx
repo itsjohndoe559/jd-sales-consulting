@@ -1,7 +1,6 @@
 // Shared header + progress bar for the customer /order screens.
 
-import { HOLIDAY_THEME } from '@/lib/orders';
-import { ChristmasLights, SantaHat } from './Holiday';
+import { HolidayHat, HolidayStrip, holidayBarClass } from './Holiday';
 
 // Menu -> Contact (address etc.) -> Payment -> Delivery (the order status page).
 export const ORDER_STEPS = ['Menu', 'Contact', 'Payment', 'Delivery'] as const;
@@ -9,11 +8,11 @@ export const ORDER_STEPS = ['Menu', 'Contact', 'Payment', 'Delivery'] as const;
 export function OrderHeader({ right, center }: { right?: React.ReactNode; center?: React.ReactNode }) {
   return (
     <>
-    <ChristmasLights />
+    <HolidayStrip />
     <div className="relative max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
       {center && <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">{center}</div>}
       <div className="relative text-2xl font-bold leading-none" aria-label="JD">
-        <SantaHat />
+        <HolidayHat />
         <span className="text-jdred">J</span>
         <span className="text-jdgreen">D</span>
       </div>
@@ -35,7 +34,7 @@ export function ProgressBar({ step, currentDone, full }: { step: number; current
           <div key={label} className="flex-1">
             <div className="h-1.5 rounded-full bg-line overflow-hidden">
               <div
-                className={`h-full transition-all duration-500 ${HOLIDAY_THEME ? 'holiday-candy' : 'bg-jdred'}`}
+                className={`h-full transition-all duration-500 ${holidayBarClass()}`}
                 style={{ width: full || i < step || (i === step && currentDone) ? '100%' : i === step ? '50%' : '0%' }}
               />
             </div>

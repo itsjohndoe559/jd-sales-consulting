@@ -146,3 +146,71 @@ html[data-step-dir='back']::view-transition-new(root) { animation-name: vtInLeft
   .menu-in { animation: none !important; }
   .card.favorite-glow.menu-in { animation: none !important; }
 }
+
+/* New Year theme on /order (components/order/Holiday.tsx, HOLIDAY_THEME = 'newyear') */
+.ny-gold {
+  background: linear-gradient(90deg, #b8860b, #f5c542 35%, #fff4c7 50%, #f5c542 65%, #b8860b);
+  background-size: 200% 100%;
+  animation: nyShimmer 3s linear infinite;
+}
+@keyframes nyShimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+@keyframes nyConfetti {
+  from { transform: translate3d(0, 0, 0) rotate(0deg); }
+  to { transform: translate3d(var(--drift, 0px), 105vh, 0) rotate(var(--spin, 360deg)); }
+}
+.ny-confetti {
+  animation-name: nyConfetti;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+/* Each burst: sparks fly out from the center in the first ~20% of the cycle, then rest. */
+.ny-burst { width: 0; height: 0; }
+.ny-spark {
+  position: absolute;
+  left: -1px;
+  top: -1px;
+  width: 2px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--c);
+  box-shadow: 0 0 6px var(--c);
+  opacity: 0;
+  animation-name: nySpark;
+  animation-timing-function: cubic-bezier(.2, .7, .3, 1);
+  animation-iteration-count: infinite;
+  animation-fill-mode: both;
+}
+@keyframes nySpark {
+  0% { opacity: 0; transform: rotate(var(--a)) translateY(0) scaleY(.3); }
+  2% { opacity: 1; }
+  14% { opacity: .95; transform: rotate(var(--a)) translateY(calc(var(--r) * -1)) scaleY(1); }
+  22% { opacity: 0; transform: rotate(var(--a)) translateY(calc(var(--r) * -1.2)) scaleY(.6); }
+  100% { opacity: 0; transform: rotate(var(--a)) translateY(calc(var(--r) * -1.2)) scaleY(.6); }
+}
+.ny-flash {
+  position: absolute;
+  left: -6px;
+  top: -6px;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, #fff, var(--c) 45%, transparent 70%);
+  opacity: 0;
+  animation-name: nyFlash;
+  animation-timing-function: ease-out;
+  animation-iteration-count: infinite;
+  animation-fill-mode: both;
+}
+@keyframes nyFlash {
+  0% { opacity: 0; transform: scale(.4); }
+  2% { opacity: 1; transform: scale(1.4); }
+  10% { opacity: 0; transform: scale(2.2); }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ny-confetti, .ny-burst { display: none; }
+  .ny-gold { animation: none !important; }
+}
