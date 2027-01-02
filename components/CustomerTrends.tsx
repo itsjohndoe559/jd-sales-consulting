@@ -21,7 +21,7 @@ import {
 import { money } from '@/lib/format';
 import type { TrendOrder } from '@/lib/customerTrends';
 import { CancelReasonsPanel, ConcentrationPanel, DiscountsFeesPanel, OrderSizePanel, PerOrderTables, RepeatPanel } from './TrendsDepth';
-import { WindowBar, WindowPicker } from './TrendsWindow';
+import { CompareTable, WindowBar, WindowPicker, span } from './TrendsWindow';
 import TierChip, { TIER_TITLE } from './TierChip';
 import { Avatar, DeltaPill, Icon, MeterBar, Panel, PanelHeader, Segmented, Sparkline, type IconName } from './admin/ui';
 import {
@@ -155,7 +155,10 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
 
   const [range, setRange] = useState<Range | 'custom'>('30d');
   const [custom, setCustom] = useState<Window | null>(null);
-  const [picking, setPicking] = useState(false);
+  /** 'main' = choosing the dates, 'compare' = choosing what they're compared to. */
+  const [picking, setPicking] = useState<false | 'main' | 'compare'>(false);
+  /** Hand-picked compare window (same length as the main one). null = the window right before. */
+  const [compare, setCompare] = useState<Window | null>(null);
   const [group, setGroup] = useState<Group>(DEFAULT_GROUP['30d']);
   const [metric, setMetric] = useState<Metric>('revenue');
   const [tierFilter, setTierFilter] = useState<TierFilter>('all');
@@ -178,7 +181,15 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
   const scoped = useMemo(() => (tierFilter === 'all' ? all : all.filter((o) => o.tier === tierFilter)), [all, tierFilter]);
   const { start, end } = range === 'custom' ? custom! : rangeDates(range, earliest);
   const groupOptions = range === 'custom' ? groupsForDays(daysBetween(start, end) + 1) : GROUPS_FOR[range];
-  const prevWin = range === 'all' ? null : previousDates(start, end);
+  const days = daysBetween(start, end) + 1;
+  // A picked compare window only sticks while the main window keeps the same length.
+  const cmpPicked = range !== 'all' && !!compare && daysBetween(compare.start, compare.end) + 1 === days;
+  const prevWin = range === 'all' ? null : cmpPicked ? compare! : previousDates(start, end);
+  const cmpLabel = cmpPicked && prevWin ? span(prevWin) : 'Previous';
+  function pickCompare(w: Window | null) {
+    const before = previousDates(start, end);
+    setCompare(!w || (w.start === before.start && w.end === before.end) ? null : w);
+  }
 
   const inRange = useMemo(() => scoped.filter((o) => o.date >= start && o.date <= end), [scoped, start, end]);
   const prevOrders = useMemo(
@@ -443,7 +454,7 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
         <Segmented
           options={[...RANGES.map((r) => ({ key: r.key as Range | 'custom', label: r.label })), { key: 'custom' as const, label: 'Custom' }]}
           value={range}
-          onChange={(r) => (r === 'custom' ? setPicking(true) : pickRange(r))}
+          onChange={(r) => (r === 'custom' ? setPicking('main') : pickRange(r))}
         />
         <div className="flex flex-wrap gap-2.5">
           <Segmented
@@ -458,20 +469,27 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
           range={range}
           start={start}
           end={end}
-          prev={hasPrev ? prevWin : null}
+          cmp={prevWin}
+          cmpHasOrders={hasPrev}
+          cmpPicked={cmpPicked}
           firstOrder={earliest}
           onPick={pickWindow}
-          onOpen={() => setPicking(true)}
+          onCompare={pickCompare}
+          onOpen={() => setPicking('main')}
+          onOpenCompare={() => setPicking('compare')}
         />
       </div>
       {picking && (
         <WindowPicker
-          start={start}
-          end={end}
+          key={picking}
+          start={picking === 'compare' && prevWin ? prevWin.start : start}
+          end={picking === 'compare' && prevWin ? prevWin.end : end}
           all={range === 'all'}
+          compareFor={picking === 'compare' ? { start, end } : undefined}
           onClose={() => setPicking(false)}
           onApply={(w) => {
-            pickWindow(w);
+            if (picking === 'compare') pickCompare(w);
+            else pickWindow(w);
             setPicking(false);
           }}
         />
@@ -512,7 +530,7 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
               </span>
               {prevSeries.length > 0 && (
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-3 border-t border-dashed" style={{ borderColor: C.prev }} /> Previous
+                  <span className="w-3 border-t border-dashed" style={{ borderColor: C.prev }} /> {cmpLabel}
                 </span>
               )}
             </div>
@@ -538,7 +556,7 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
               <Tooltip
                 {...tip}
                 cursor={{ stroke: 'rgba(255,255,255,0.25)', strokeWidth: 1 }}
-                formatter={(v: number, name: string) => [metricDef.money ? money(v) : v, name === 'prev' ? 'Previous' : metricDef.label]}
+                formatter={(v: number, name: string) => [metricDef.money ? money(v) : v, name === 'prev' ? cmpLabel : metricDef.label]}
               />
               {prevSeries.length > 0 && <Line type="monotone" dataKey="prev" stroke={C.prev} strokeWidth={1.5} strokeDasharray="4 4" dot={false} activeDot={false} />}
               <Area
@@ -554,6 +572,10 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
           </ResponsiveContainer>
         </div>
       </Panel>
+
+      {cmpPicked && prevWin && prev && (
+        <CompareTable now={now} prev={prev} nowLive={live} prevLive={prevOrders.filter((o) => o.live)} win={{ start, end }} cmp={prevWin} hasOrders={hasPrev} />
+      )}
 
       {/* At a glance */}
       <Panel pad={false}>
@@ -797,7 +819,7 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
             ))}
             {hasPrev && split.stopped.length > 0 && (
               <p className="text-[11px] text-white/40 pt-3 leading-relaxed">
-                Sold Last Period, Not This One: <span className="text-white/65">{split.stopped.slice(0, 8).join(', ')}</span>
+                {cmpPicked ? `Sold ${cmpLabel}, Not Now:` : 'Sold Last Period, Not This One:'} <span className="text-white/65">{split.stopped.slice(0, 8).join(', ')}</span>
                 {split.stopped.length > 8 ? ` +${split.stopped.length - 8} More` : ''}
               </p>
             )}

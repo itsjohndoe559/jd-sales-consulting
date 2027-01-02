@@ -260,7 +260,7 @@ export function CancelReasonsPanel({ all, prevAll, hasPrev }: { all: TOrder[]; p
               <div className="flex items-center justify-between gap-3 text-sm mb-1.5">
                 <span className="flex items-center gap-2 font-medium">
                   {r.reason}
-                  {hasPrev && <span className="text-[11px] font-normal text-white/40 tabular">{prev.get(r.reason) ?? 0} Before</span>}
+                  {hasPrev && <span className="text-[11px] font-normal text-white/40 tabular">Was {prev.get(r.reason) ?? 0}</span>}
                 </span>
                 <span className="tabular text-white/55 text-xs">
                   {r.orders} · {pct(r.orders / total)} · {money(r.lost)}
