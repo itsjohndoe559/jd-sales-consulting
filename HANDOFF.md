@@ -12,7 +12,7 @@ This is the entry point for a new Claude Code session on the JD Sales dashboard.
 ## 1. Current state
 
 - GitHub `main` is the source of truth (run `git log -5` to see the latest). `npm run build` passes clean. Pushing straight to `main` works (12/14 - 1/2). Dominic also commits small edits straight on GitHub (e.g. delivery fees 12/26) - always `git pull` first.
-- **Next job (queued 1/2/27): Customer Admin > Trends upgrade** - pick-your-own date window with an automatic previous-window comparison, plus deeper analytical metrics. See section 9.
+- **Shipped 1/2/27: Customer Admin > Trends upgrade** - Custom date window (Choose Dates sheet + ‹ › slide arrows, auto compare to the same-length window before) and deeper panels (repeat + cohorts, per-order day/time, order size, concentration, item/city deltas, cancel reasons, discounts + fees). No SQL. Every existing number is unchanged (checked side by side against the old version on all 5 presets). See CONTEXT.md section 5 and section 9 below.
 - **Possibly pending SQL: `supabase/order-upgrades.sql`** (12/21 - idempotency key + `menu_events`). Ask Dominic if he ran it. Everything works without it, but double-tap protection and browsing-based ranking only turn on once it's run. Safe to re-run.
 - **Previously no pending SQL.** Everything shipped 12/14-12/15 needed no database changes. Possibly un-run: `bundles.sql` (if bundle discounts aren't saving on orders, re-run it; it's safe to re-run).
 - **Shipped 12/14-12/15/26** (details in CONTEXT.md):
@@ -69,7 +69,7 @@ This is the entry point for a new Claude Code session on the JD Sales dashboard.
 | Order Admin page (cards, tracker, status colors `STATUS_STYLE`, `StatusPill`) | `components/OrdersClient.tsx`, API `app/api/orders/` + `[id]/` |
 | Dashboard order card | `components/OrderAdminPreview.tsx` |
 | Customer Admin page (Customers tab) | `components/CustomersClient.tsx`, data `lib/customerStats.ts` |
-| Customer Admin Trends tab | `components/CustomerTrends.tsx`, data `lib/customerTrends.ts`, math `lib/trendsMath.ts` |
+| Customer Admin Trends tab | `components/CustomerTrends.tsx` (+ `TrendsWindow.tsx` date picker, `TrendsDepth.tsx` deeper panels), data `lib/customerTrends.ts`, math `lib/trendsMath.ts` |
 | Customer tiers (rule `computeTiers`, labels) | `lib/tiers.ts`, chip `components/TierChip.tsx`, order admin `markTiers()` in `lib/ordersData.ts` |
 | Admin UI kit (Panel, Segmented, Tabs, Switch, Menu, Button, Field/Input/Select, Modal, MetricsBar, StatPill, Chip, Notice, Icon, ...) - used by every dashboard page | `components/admin/ui.tsx`, server-safe constants (btnCls, inputCls, table classes, CHART / chartTip) in `components/admin/styles.ts`, `.panel` in `app/globals.css` |
 | Smart menu: personal order (math `lib/menuRank.ts`, server `personalMenu()` -> `account.menuOrder` via `accountView()`), business order `getFeaturedOrder()`, People Also Get `getAlsoGet()` | `lib/ordersData.ts`, `app/api/order/menu/route.ts`, `lib/customers.ts` |
@@ -121,7 +121,10 @@ select sku, sum(change) as on_hand from inventory_adjustments where sku = 'PH' g
 
 Ask Dominic before starting any of these.
 
-## 9. Queued job: Trends upgrade (Customer Admin > Trends)
+## 9. Done 1/2/27: Trends upgrade (Customer Admin > Trends)
+
+Shipped. New files: `components/TrendsWindow.tsx` (date picker), `components/TrendsDepth.tsx` (new panels). The original brief is kept below for reference.
+
 
 Files: `components/CustomerTrends.tsx` (UI), `lib/trendsMath.ts` (range/bucket math: `RANGES`, `rangeDates()`, `previousDates()`, `GROUPS_FOR`, `totals()`), `lib/customerTrends.ts` (loads one compact row per order). Everything is computed in the browser from those rows.
 

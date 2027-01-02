@@ -20,6 +20,8 @@ import {
 } from 'recharts';
 import { money } from '@/lib/format';
 import type { TrendOrder } from '@/lib/customerTrends';
+import { CancelReasonsPanel, ConcentrationPanel, DiscountsFeesPanel, OrderSizePanel, PerOrderTables, RepeatPanel } from './TrendsDepth';
+import { WindowBar, WindowPicker } from './TrendsWindow';
 import TierChip, { TIER_TITLE } from './TierChip';
 import { Avatar, DeltaPill, Icon, MeterBar, Panel, PanelHeader, Segmented, Sparkline, type IconName } from './admin/ui';
 import {
@@ -31,12 +33,17 @@ import {
   WEEKDAYS_LONG,
   bucketKey,
   bucketList,
+  change,
   daysBetween,
+  defaultGroupForDays,
+  groupsForDays,
   hourLabel,
   md,
   median,
   minutesBetween,
+  points,
   prepare,
+  presetFor,
   previousDates,
   rangeDates,
   sum,
@@ -44,6 +51,7 @@ import {
   totals,
   type Group,
   type Range,
+  type Window,
   type TOrder,
   type TierKey,
 } from '@/lib/trendsMath';
@@ -108,17 +116,6 @@ function duration(min: number | null) {
   const m = Math.round(min % 60);
   return m ? `${h}h ${m}m` : `${h}h`;
 }
-/** % change, or 'new', or null when there's nothing to compare against. */
-function change(now: number, prev: number | undefined, hasPrev: boolean): number | 'new' | null {
-  if (!hasPrev || prev === undefined) return null;
-  if (prev === 0) return now > 0 ? 'new' : null;
-  return Math.round(((now - prev) / Math.abs(prev)) * 100);
-}
-function points(now: number, prev: number | undefined, hasPrev: boolean): number | null {
-  if (!hasPrev || prev === undefined) return null;
-  return Math.round((now - prev) * 100);
-}
-
 type Bucket = { label: string; revenue: number; profit: number; orders: number; customers: number; avg: number; units: number; newRev: number; retRev: number };
 
 function buildSeries(orders: TOrder[], start: string, end: string, group: Group): Bucket[] {
@@ -156,7 +153,9 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
   const all = useMemo(() => prepare(raw), [raw]);
   const earliest = all[0]?.date ?? null;
 
-  const [range, setRange] = useState<Range>('30d');
+  const [range, setRange] = useState<Range | 'custom'>('30d');
+  const [custom, setCustom] = useState<Window | null>(null);
+  const [picking, setPicking] = useState(false);
   const [group, setGroup] = useState<Group>(DEFAULT_GROUP['30d']);
   const [metric, setMetric] = useState<Metric>('revenue');
   const [tierFilter, setTierFilter] = useState<TierFilter>('all');
@@ -166,9 +165,19 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
     setRange(r);
     if (!GROUPS_FOR[r].includes(group)) setGroup(DEFAULT_GROUP[r]);
   }
+  /** Use hand-picked dates. Dates that equal a preset (last N days) go back to that preset. */
+  function pickWindow(w: Window) {
+    const preset = presetFor(w);
+    if (preset) return pickRange(preset);
+    const days = daysBetween(w.start, w.end) + 1;
+    setCustom(w);
+    setRange('custom');
+    if (!groupsForDays(days).includes(group)) setGroup(defaultGroupForDays(days));
+  }
 
   const scoped = useMemo(() => (tierFilter === 'all' ? all : all.filter((o) => o.tier === tierFilter)), [all, tierFilter]);
-  const { start, end } = rangeDates(range, earliest);
+  const { start, end } = range === 'custom' ? custom! : rangeDates(range, earliest);
+  const groupOptions = range === 'custom' ? groupsForDays(daysBetween(start, end) + 1) : GROUPS_FOR[range];
   const prevWin = range === 'all' ? null : previousDates(start, end);
 
   const inRange = useMemo(() => scoped.filter((o) => o.date >= start && o.date <= end), [scoped, start, end]);
@@ -264,10 +273,10 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
 
   // ---- items ----
   const items = useMemo(() => {
-    const map = new Map<string, { tag: string; units: number; revenue: number; profit: number; costed: number; buyers: Map<string, number>; hasCost: boolean }>();
+    const map = new Map<string, { sku: string; tag: string; units: number; revenue: number; profit: number; costed: number; buyers: Map<string, number>; hasCost: boolean }>();
     for (const o of live) {
       for (const i of o.items) {
-        const r = map.get(i.sku) ?? { tag: i.tag, units: 0, revenue: 0, profit: 0, costed: 0, buyers: new Map(), hasCost: false };
+        const r = map.get(i.sku) ?? { sku: i.sku, tag: i.tag, units: 0, revenue: 0, profit: 0, costed: 0, buyers: new Map(), hasCost: false };
         r.units += i.qty;
         r.revenue += i.revenue;
         if (i.cost != null) {
@@ -283,6 +292,37 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
       .map((r) => ({ ...r, buyerCount: r.buyers.size, repeatBuyers: Array.from(r.buyers.values()).filter((n) => n >= 2).length }))
       .sort((a, b) => b.profit - a.profit || b.revenue - a.revenue);
   }, [live]);
+
+  /** Revenue per item / city: the last window (for ▲▼) and this window's buckets (for the mini lines). */
+  const split = useMemo(() => {
+    const keys = new Map(bucketList(start, end, group).map((b, i) => [b.key, i]));
+    const prevItem = new Map<string, { tag: string; revenue: number }>();
+    const prevCity = new Map<string, number>();
+    const itemLine = new Map<string, number[]>();
+    const cityLine = new Map<string, number[]>();
+    const itemOrders = new Map<string, number>();
+    const add = (m: Map<string, number[]>, k: string, i: number | undefined, v: number) => {
+      if (i === undefined) return;
+      if (!m.has(k)) m.set(k, Array(keys.size).fill(0));
+      m.get(k)![i] += v;
+    };
+    for (const o of prevOrders) {
+      if (!o.live) continue;
+      prevCity.set(o.city, (prevCity.get(o.city) ?? 0) + o.itemsTotal);
+      for (const i of o.items) prevItem.set(i.sku, { tag: i.tag, revenue: (prevItem.get(i.sku)?.revenue ?? 0) + i.revenue });
+    }
+    for (const o of live) {
+      const b = keys.get(bucketKey(o, group));
+      add(cityLine, o.city, b, o.itemsTotal);
+      for (const i of o.items) add(itemLine, i.sku, b, i.revenue);
+      new Set(o.items.map((i) => i.sku)).forEach((sku) => itemOrders.set(sku, (itemOrders.get(sku) ?? 0) + 1));
+    }
+    const stopped = Array.from(prevItem)
+      .filter(([sku]) => !itemOrders.has(sku))
+      .sort((a, b) => b[1].revenue - a[1].revenue)
+      .map(([, v]) => v.tag);
+    return { prevItem, prevCity, itemLine, cityLine, itemOrders, stopped };
+  }, [live, prevOrders, start, end, group]);
 
   // ---- cities + payments ----
   const cities = useMemo(() => {
@@ -308,6 +348,9 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
     }
     return Array.from(map.values()).sort((a, b) => b.orders - a.orders);
   }, [live]);
+
+  const allLive = useMemo(() => scoped.filter((o) => o.live), [scoped]);
+  const prevLive = useMemo(() => prevOrders.filter((o) => o.live), [prevOrders]);
 
   // ---- loyalty (lifetime, for customers active in this window) ----
   const loyalty = useMemo(() => {
@@ -394,25 +437,45 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
   const maxCityRevenue = Math.max(1, ...cities.map((c) => c.revenue));
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-5 min-w-0">
       {/* Toolbar */}
       <div className="flex flex-col lg:flex-row lg:items-center gap-2.5 md:sticky md:top-[57px] z-20 -mx-1 px-1 py-2 bg-[#0E1013]/85 backdrop-blur-md">
-        <Segmented options={RANGES.map((r) => ({ key: r.key, label: r.label }))} value={range} onChange={pickRange} />
+        <Segmented
+          options={[...RANGES.map((r) => ({ key: r.key as Range | 'custom', label: r.label })), { key: 'custom' as const, label: 'Custom' }]}
+          value={range}
+          onChange={(r) => (r === 'custom' ? setPicking(true) : pickRange(r))}
+        />
         <div className="flex flex-wrap gap-2.5">
           <Segmented
             size="sm"
-            options={GROUPS.map((g) => ({ key: g.key, label: g.label, disabled: !GROUPS_FOR[range].includes(g.key) }))}
+            options={GROUPS.map((g) => ({ key: g.key, label: g.label, disabled: !groupOptions.includes(g.key) }))}
             value={group}
             onChange={setGroup}
           />
           <Segmented size="sm" options={TIER_FILTERS} value={tierFilter} onChange={setTierFilter} />
         </div>
-        <div className="lg:ml-auto inline-flex items-center gap-1.5 text-xs text-white/45">
-          <Icon name="calendar" size={13} />
-          {range === 'today' ? 'Today' : `${md(start)} – ${md(end)}`}
-          {hasPrev && prevWin && <span className="text-white/30">vs {md(prevWin.start)} – {md(prevWin.end)}</span>}
-        </div>
+        <WindowBar
+          range={range}
+          start={start}
+          end={end}
+          prev={hasPrev ? prevWin : null}
+          firstOrder={earliest}
+          onPick={pickWindow}
+          onOpen={() => setPicking(true)}
+        />
       </div>
+      {picking && (
+        <WindowPicker
+          start={start}
+          end={end}
+          all={range === 'all'}
+          onClose={() => setPicking(false)}
+          onApply={(w) => {
+            pickWindow(w);
+            setPicking(false);
+          }}
+        />
+      )}
 
       {/* Metrics bar + main chart */}
       <Panel pad={false} className="overflow-hidden">
@@ -497,12 +560,12 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
         <div className="grid grid-cols-2 lg:grid-cols-4">
           <Glance i={0} icon="repeat" label="Returning Revenue" value={now.revenue ? pct(returningShare) : '—'} sub={`${money(now.returningRevenue)} From Repeat Buyers`} delta={points(returningShare, prev && prev.revenue ? prev.returningRevenue / prev.revenue : undefined, hasPrev)} pts />
           <Glance i={1} icon="dollar" label="Margin" value={margin !== null ? pct(margin) : '—'} sub={margin !== null ? `${money(now.profit)} Profit` : 'Add Costs On Inventory'} delta={margin !== null ? points(margin, prevMargin ?? undefined, hasPrev && prevMargin !== null) : null} pts />
-          <Glance i={2} icon="users" label="Per Customer" value={money(now.customers ? now.revenue / now.customers : 0)} sub={`${(now.customers ? now.orders / now.customers : 0).toFixed(1)} Orders Each · ${now.newCustomers} New`} />
+          <Glance i={2} icon="users" label="Per Customer" value={money(now.customers ? now.revenue / now.customers : 0)} sub={`${(now.customers ? now.orders / now.customers : 0).toFixed(1)} Orders Each · ${now.newCustomers} New`} delta={now.customers && prev?.customers ? change(now.revenue / now.customers, prev.revenue / prev.customers, hasPrev) : null} />
           <Glance i={3} icon="truck" label="Delivery + Fees" value={money(now.fees)} sub={`${money(now.discount)} In Discounts Given`} delta={change(now.fees, prev?.fees, hasPrev)} />
           <Glance i={4} icon="clock" label="Typical Delivery" value={duration(now.deliveryMinutes)} sub="Placed To Delivered" delta={now.deliveryMinutes !== null && prev?.deliveryMinutes != null ? change(now.deliveryMinutes, prev.deliveryMinutes, hasPrev) : null} lowerIsBetter />
           <Glance i={5} icon="xCircle" label="Cancel Rate" value={now.placed ? pct(now.cancelled / now.placed) : '—'} sub={`${now.cancelled} Cancelled · ${now.notVerified} Not Verified`} delta={points(now.placed ? now.cancelled / now.placed : 0, prev && prev.placed ? prev.cancelled / prev.placed : undefined, hasPrev)} pts lowerIsBetter />
-          <Glance i={6} icon="star" label="Rating" value={now.rating !== null ? `${now.rating.toFixed(1)} ★` : '—'} sub={`${now.ratings} Review${now.ratings === 1 ? '' : 's'}`} />
-          <Glance i={7} icon="receipt" label="Items Per Order" value={now.orders ? (now.units / now.orders).toFixed(1) : '—'} sub={`${now.units} Items Sold`} />
+          <Glance i={6} icon="star" label="Rating" value={now.rating !== null ? `${now.rating.toFixed(1)} ★` : '—'} sub={`${now.ratings} Review${now.ratings === 1 ? '' : 's'}`} delta={now.rating !== null && prev?.rating != null && hasPrev ? Math.round((now.rating - prev.rating) * 10) / 10 : null} unit=" ★" />
+          <Glance i={7} icon="receipt" label="Items Per Order" value={now.orders ? (now.units / now.orders).toFixed(1) : '—'} sub={`${now.units} Items Sold`} delta={now.orders && prev?.orders ? change(now.units / now.orders, prev.units / prev.orders, hasPrev) : null} />
         </div>
       </Panel>
 
@@ -550,6 +613,8 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
         </ResponsiveContainer>
       </Panel>
 
+      <RepeatPanel allLive={allLive} win={{ start, end }} prevWin={hasPrev ? prevWin : null} />
+
       {/* When */}
       <Panel>
         <PanelHeader
@@ -579,9 +644,10 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
             <PeakBars data={byWeekday} />
           </div>
         </div>
+        <PerOrderTables live={live} win={{ start, end }} />
       </Panel>
 
-      <div className="grid lg:grid-cols-[1.35fr_1fr] gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-[1.35fr_1fr] gap-5">
         {/* Leaderboard */}
         <Panel>
           <PanelHeader title="Most Profitable Customers" sub="Profit after item cost, this period" icon="trophy" />
@@ -616,7 +682,7 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
           )}
         </Panel>
 
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-5 min-w-0">
           {/* Tiers */}
           <Panel>
             <PanelHeader title="Revenue By Tier" icon="crown" />
@@ -679,9 +745,14 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
         </div>
       </div>
 
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <OrderSizePanel live={live} prevLive={prevLive} hasPrev={hasPrev} />
+        <ConcentrationPanel live={live} prevLive={prevLive} hasPrev={hasPrev} />
+      </div>
+
       {/* Items */}
       <Panel>
-        <PanelHeader title="Items" sub="Sorted by profit" icon="tag" />
+        <PanelHeader title="Items" sub={`Sorted by profit${hasPrev ? ' · ▲▼ is revenue vs previous' : ''}`} icon="tag" />
         {items.length === 0 ? (
           <Empty />
         ) : (
@@ -699,7 +770,14 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
                 key={r.tag}
                 className="grid grid-cols-[1fr_auto] md:grid-cols-[1.6fr_4rem_1.3fr_6rem_4.5rem_5rem] gap-x-4 gap-y-1.5 items-center py-3 border-b border-white/[0.05] last:border-b-0 text-sm"
               >
-                <span className="font-medium truncate">{r.tag}</span>
+                <span className="min-w-0">
+                  <span className="flex items-center gap-2 min-w-0">
+                    <span className="font-medium truncate">{r.tag}</span>
+                    <DeltaPill value={change(r.revenue, split.prevItem.get(r.sku)?.revenue ?? 0, hasPrev)} />
+                    <MiniLine values={split.itemLine.get(r.sku)} />
+                  </span>
+                  <span className="block text-[11px] text-white/40 tabular mt-0.5">In {pct((split.itemOrders.get(r.sku) ?? 0) / (now.orders || 1))} Of Orders</span>
+                </span>
                 <span className="text-right tabular text-white/70">
                   <span className="md:hidden text-white/40 text-xs">Sold </span>
                   {r.units}
@@ -717,21 +795,31 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
                 <span className="hidden md:block text-right tabular text-white/70">{r.buyerCount ? pct(r.repeatBuyers / r.buyerCount) : '—'}</span>
               </div>
             ))}
+            {hasPrev && split.stopped.length > 0 && (
+              <p className="text-[11px] text-white/40 pt-3 leading-relaxed">
+                Sold Last Period, Not This One: <span className="text-white/65">{split.stopped.slice(0, 8).join(', ')}</span>
+                {split.stopped.length > 8 ? ` +${split.stopped.length - 8} More` : ''}
+              </p>
+            )}
           </div>
         )}
       </Panel>
 
-      <div className="grid md:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         <Panel>
-          <PanelHeader title="Cities" icon="pin" />
+          <PanelHeader title="Cities" icon="pin" sub={hasPrev ? '▲▼ is revenue vs previous' : undefined} />
           {cities.length === 0 ? (
             <Empty />
           ) : (
             <div className="flex flex-col gap-3.5">
               {cities.map((c) => (
                 <div key={c.city}>
-                  <div className="flex items-baseline justify-between gap-3 text-sm mb-1.5">
-                    <span className="font-medium">{c.city}</span>
+                  <div className="flex items-center justify-between gap-3 text-sm mb-1.5">
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span className="font-medium truncate">{c.city}</span>
+                      <DeltaPill value={change(c.revenue, split.prevCity.get(c.city) ?? 0, hasPrev)} />
+                      <MiniLine values={split.cityLine.get(c.city)} />
+                    </span>
                     <span className="tabular font-semibold">{money(c.revenue)}</span>
                   </div>
                   <MeterBar pct={c.revenue / maxCityRevenue} color="bg-[#338ced]" />
@@ -748,7 +836,7 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
             </div>
           )}
         </Panel>
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-5 min-w-0">
           <Panel>
             <PanelHeader title="How They Pay" icon="card" />
             {payments.length === 0 ? (
@@ -769,8 +857,11 @@ export default function CustomerTrends({ orders: raw }: { orders: TrendOrder[] }
               </div>
             )}
           </Panel>
+          <CancelReasonsPanel all={inRange} prevAll={prevOrders} hasPrev={hasPrev} />
         </div>
       </div>
+
+      <DiscountsFeesPanel now={now} prev={prev} hasPrev={hasPrev} />
 
       <p className="text-[11px] text-white/35 px-1 leading-relaxed">
         Counts every order except cancelled (cancel rate counts all placed). Profit = what customers paid for items minus each item&apos;s current cost; items
@@ -811,6 +902,16 @@ function titleCase(name: string) {
   return name.trim().replace(/\s+/g, ' ').replace(/(^|[\s'-])(\p{L})/gu, (_, p, c) => p + c.toUpperCase()) || 'No Name';
 }
 
+/** Tiny revenue line beside an item or city. */
+function MiniLine({ values }: { values?: number[] }) {
+  if (!values || values.length < 2) return null;
+  return (
+    <span className="w-12 shrink-0 opacity-80">
+      <Sparkline values={values} color="#8A93A0" height={16} />
+    </span>
+  );
+}
+
 function Empty() {
   return <div className="text-sm text-white/40 py-8 text-center">No Orders In This Range</div>;
 }
@@ -833,6 +934,7 @@ function Glance({
   sub,
   delta,
   pts,
+  unit,
   lowerIsBetter,
 }: {
   i: number;
@@ -842,6 +944,7 @@ function Glance({
   sub?: string;
   delta?: number | 'new' | null;
   pts?: boolean;
+  unit?: string;
   lowerIsBetter?: boolean;
 }) {
   const good = typeof delta === 'number' ? (lowerIsBetter ? delta < 0 : delta > 0) : undefined;
@@ -860,7 +963,7 @@ function Glance({
       </div>
       <div className="flex items-center gap-2 mt-1.5 flex-wrap">
         <span className="text-lg font-semibold tabular tracking-tight">{value}</span>
-        {delta !== undefined && <DeltaPill value={delta ?? null} good={good} suffix={pts ? ' pts' : '%'} />}
+        {delta !== undefined && <DeltaPill value={delta ?? null} good={good} suffix={unit ?? (pts ? ' pts' : '%')} />}
       </div>
       {sub && <div className="text-[11px] text-white/40 mt-1 leading-snug">{sub}</div>}
     </div>
