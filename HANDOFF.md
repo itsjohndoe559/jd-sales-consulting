@@ -1,4 +1,4 @@
-# HANDOFF - Start Here (updated 12/16/26)
+# HANDOFF - Start Here (updated 1/2/27)
 
 This is the entry point for a new Claude Code session on the JD Sales dashboard. Read this file first, then `CONTEXT.md` for the full feature-by-feature reference.
 
@@ -11,12 +11,13 @@ This is the entry point for a new Claude Code session on the JD Sales dashboard.
 
 ## 1. Current state
 
-- GitHub `main` is the source of truth (run `git log -5` to see the latest). `npm run build` passes clean. Pushing straight to `main` worked all session on 12/14-12/15 (the old 403 is fixed).
-- **Pending SQL: `supabase/order-upgrades.sql`** (12/21 - idempotency key + `menu_events`). Everything works without it, but double-tap protection and browsing-based ranking only turn on once it's run.
+- GitHub `main` is the source of truth (run `git log -5` to see the latest). `npm run build` passes clean. Pushing straight to `main` works (12/14 - 1/2). Dominic also commits small edits straight on GitHub (e.g. delivery fees 12/26) - always `git pull` first.
+- **Next job (queued 1/2/27): Customer Admin > Trends upgrade** - pick-your-own date window with an automatic previous-window comparison, plus deeper analytical metrics. See section 9.
+- **Possibly pending SQL: `supabase/order-upgrades.sql`** (12/21 - idempotency key + `menu_events`). Ask Dominic if he ran it. Everything works without it, but double-tap protection and browsing-based ranking only turn on once it's run. Safe to re-run.
 - **Previously no pending SQL.** Everything shipped 12/14-12/15 needed no database changes. Possibly un-run: `bundles.sql` (if bundle discounts aren't saving on orders, re-run it; it's safe to re-run).
 - **Shipped 12/14-12/15/26** (details in CONTEXT.md):
   - Docs rewrite (CONTEXT.md, README, this file).
-  - **Christmas theme** on `/order` (lights, snow, Santa hat, candy-cane progress bar). Now `HOLIDAY_THEME = 'newyear'` (turns itself off after Jan 1); set `'christmas'` next December.
+  - **Christmas theme** on `/order` (lights, snow, Santa hat, candy-cane progress bar), replaced 12/27 by the New Year theme, which switched itself off after Jan 1 Pacific (`NEW_YEAR_THEME_ENDS`). No theme shows now. Next December set `HOLIDAY_THEME = 'christmas'`; for New Year 2028 update `NEW_YEAR_AT` / `NEW_YEAR_THEME_ENDS`.
   - Shop phone is now **(559) 306-6338**. Sale items show **PRICE DROP** (chip is still DEALS).
   - City dropdown reads "Visalia (FREE)" / "Hanford ($25)", cheapest first, built from `DELIVERY_AREAS`.
   - **Smart menu:** logged-in customer's #1 item glows yellow; first load (no filter/search/sort) is curated: favorite, then their past buys, then a profit + slow-mover order (`getFeaturedOrder()`). Any chip/search/sort = plain A-Z / price.
@@ -29,6 +30,7 @@ This is the entry point for a new Claude Code session on the JD Sales dashboard.
 - **Shipped 12/16/26 - whole-dashboard redesign (visual only, no data/math/API changes):** every internal page now uses the admin kit (Dashboard, Transactions, Inventory, P&L, Invoices, Reports, Deductions, Files, JD Sales Bot, all Financials pages, plus sidebar / top bar / login / Add Sale). New kit pieces: Button, IconButton, Input / Select / Textarea / Field, SearchInput, Chip, StatPill, MetricsBar + Metric, TableWrap, SectionTitle, ShowMore, Notice, Modal, LegendDot, Toolbar, and server-safe constants in `components/admin/styles.ts` (btnCls, inputCls, table classes, CHART, chartTip, axisProps). See CONTEXT.md 6b.
 - **Shipped 12/16/26 - personal menu algorithm on /order** (`lib/menuRank.ts`): delivered orders only (fixes cancellations / pending orders skewing it), favorite pinned first + glowing (most delivered orders, 30-day fade), then their history by order frequency with a 7-day fade, then a hidden 80/20 blend of "customers like you" (item similarity) and profit + slow movers. Logged out / no delivered orders = business order as before. Chips/search/sort stay A-Z. See CONTEXT.md section 3.
 - **Shipped 12/21/26 - /order level-up:** idempotency key on Confirm Order; browsing signals (`menu_events`) + silent explore slot in the personal menu; smarter People Also Get; typo-friendly item search (search box look unchanged); "+ ADD 1 MORE · 2 FOR $X" cart nudge; UI: swipe-to-dismiss interruptible sheets, gliding filter pill, sort menu from its button, skeleton handoff, step view transitions, progress Confirm Order button, tabular numbers / tap areas / safe areas. Dominic said NO to: the search-bar expand animation, an order ETA on the status page (built 12/21, removed same day at his request), balanced headlines, stale-while-revalidate, blurred image placeholders, undo toasts, Run It Back, low-stock push-down, admin deal suggestions, SMS login codes, a heart/save button. See CONTEXT.md section 3.
+- **Shipped 12/22-12/27/26:** contact step order is Snapchat / Phone / Instagram with Snapchat selected by default (logged-in customers still get their own contact type); New Year theme (canvas fireworks behind the menu that start only after the menu loads, countdown panel "NEW YEAR 2027" + red LED DAYS/HRS/MIN/SEC, gold stars strip, party hat, gold progress bar; no confetti). Order ETA was built then removed at Dominic's request - don't re-add.
 - **Dominic's direction:** he does ZERO customer outreach (JD Sales is exclusive - don't propose win-back / reminder features). He doesn't want popular/"hot" badges or pushing best sellers (he sometimes wants hot items to slow down). Keep Trends as is - he loves it.
 
 ## 2. How Dominic works (follow these)
@@ -118,3 +120,12 @@ select sku, sum(change) as on_hand from inventory_adjustments where sku = 'PH' g
 - New Year theme turns itself off after Jan 1 2027 Pacific. Next year: update `NEW_YEAR_AT` / `NEW_YEAR_THEME_ENDS`, and set `HOLIDAY_THEME = 'christmas'` for December.
 
 Ask Dominic before starting any of these.
+
+## 9. Queued job: Trends upgrade (Customer Admin > Trends)
+
+Files: `components/CustomerTrends.tsx` (UI), `lib/trendsMath.ts` (range/bucket math: `RANGES`, `rangeDates()`, `previousDates()`, `GROUPS_FOR`, `totals()`), `lib/customerTrends.ts` (loads one compact row per order). Everything is computed in the browser from those rows.
+
+1. **Custom date window.** Keep Today / 7 / 30 / 90 Days / All Time exactly as they are (default unchanged: the last N days vs the N days before). Add a "Custom" option: pick a start and end date (Pacific calendar days, `lib/format.ts` helpers, earliest 9/8/2026), or pick a preset length and slide it to any past window (e.g. a chosen 7 or 30 days). The comparison is automatically the same-length window right before it (`previousDates()`), same as now. Grouping options follow the window length (reuse `GROUPS_FOR` logic by day count). Nothing else about the default view changes.
+2. **More analytical metrics, not a revamp.** Keep the current layout and the admin kit look (components/admin/ui.tsx). Add depth, e.g. period-over-period % on more numbers, median vs average order, repeat rate and time between orders, new-customer share + how many came back, cohort retention (customers by first-order month), revenue concentration (top 10% of customers' share), item attach rate / items per order, per-item and per-city trends with deltas, day/hour performance normalized per order, cancel reasons breakdown, discount impact (Holiday Sale / Bundle Deal $ and % of revenue), fees shown separately. Dominic loves the current Trends - extend it, don't redesign it.
+3. Rules: JD Sales data only, no SQL expected (all from existing rows; if something truly needs a column, paste SQL + save to supabase/), America/Los_Angeles day math only via lib/format.ts, tsc + build, phone screenshots at 390px (fake-data zz- test page or a fake PostgREST), push to main.
+
